@@ -84,12 +84,12 @@ const LOC_OSM_VALUE_BLOCK = new Set([
   // 要素注册表：axisKey = 同单位共轴分组
 const UNIFIED_DEFS = {
   temperature:   { label: '气温', axisKey: 'temp', type: 'line', color: 'rgba(211, 86, 24, 1)' },
-  dew_point:     { label: '露点', axisKey: 'temp', type: 'line', color: 'rgba(243, 199, 93, 1)' },
-  apparent:      { label: '体感', axisKey: 'temp', type: 'line', color: 'rgba(255, 153, 41, 1)', computed: true },
-  humidity:      { label: '湿度', axisKey: 'pct',  type: 'line', color: 'rgba(72, 116, 203, 0.35)' },
+  dew_point:     { label: '露点', axisKey: 'temp', type: 'line', color: 'rgba(255, 153, 41, 1)' },
+  apparent:      { label: '体感', axisKey: 'temp', type: 'line', color: 'rgba(243, 199, 93, 1)', computed: true },
+  humidity:      { label: '湿度', axisKey: 'pct',  type: 'line', color: 'rgba(131, 165, 253, 1)' },
   wind_speed:    { label: '风速', axisKey: 'wind', type: 'line', color: 'rgba(91, 192, 200, 1)', beaufort: true },
   wind_gusts:    { label: '阵风', axisKey: 'wind', type: 'line', color: 'rgba(255, 134, 169, 1)', beaufort: true },
-  pressure:      { label: '气压', axisKey: 'pres', type: 'line', color: 'rgba(131, 165, 253, 1)' },
+  pressure:      { label: '气压', axisKey: 'pres', type: 'line', color: 'rgba(72, 116, 203, 0.35)' },
   precipitation: { label: '降水', axisKey: 'rain', type: 'bar',  color: 'rgba(0, 178, 72, 1)' },
 };
 const AXIS_META = {
