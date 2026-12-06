@@ -127,6 +127,7 @@ $(function () {
       layoutBars();
       renderSubStrips();
       renderDailyRain();
+	  renderWxStrip(); 
       refreshAxisLabels();
     });
   });
@@ -141,6 +142,7 @@ $(function () {
       chart.resize();
       layoutBars();
       renderSubStrips();
+	  renderWxStrip(); 
       renderDailyRain();
       refreshAxisLabels();
     }
@@ -415,16 +417,14 @@ $(function () {
     const [s, e] = range || visibleIndexRange(inst);
     return { x0, step, visStart: s, visEnd: e };
   }
-
-  // ---------- 时间轴标签（三层架构） ----------
-  // 基础层：每天固定显示 02/08/14/20；
-  // 加密层：3h 间隔达 42px 时补 05/11/17/23，单时次达 42px 时全显；
-  // 日期层：MM/DD 挂该日 08 时下；08 时不可见则挂视野内该日首个显示时次下。
+  // ---------- 时间轴标签（分层架构） ----------
+  // 层级由稀到密；取"像素允许的最密一层"（间距×step ≥ 42px）。
+  // ≤10 天：02/08/14/20 → 补 05/11/17/23 → 全显
+  // ≥14 天：08/20 → 02/08/14/20 → 补 05/11/17/23 → 全显
   const AXIS_RICH = {
     t: { fontSize: 11, color: '#333', lineHeight: 14 },
     d: { fontSize: 10, color: '#888', lineHeight: 13 },
   };
-  const BASE_HOURS   = new Set([2, 8, 14, 20]);
   const MEDIUM_HOURS = new Set([2, 5, 8, 11, 14, 17, 20, 23]);
 
   function buildAxisPlan(inst = chart, range) {
@@ -438,12 +438,20 @@ $(function () {
     if (!Number.isFinite(step) || step <= 0) return;
     const [s, e] = range || visibleIndexRange(inst);
 
-    let hoursShown = BASE_HOURS;
-    if (3 * step >= 42) hoursShown = MEDIUM_HOURS;
-    if (step >= 42) hoursShown = null;   // null = 全部显示
+    // 层级表（稀 → 密），gap = 该层最小相邻时次间隔
+    const levels = state.days >= 14
+      ? [ { h: new Set([8, 20]), gap: 12 },
+          { h: new Set([2, 8, 14, 20]), gap: 6 },
+          { h: MEDIUM_HOURS, gap: 3 },
+          { h: null, gap: 1 } ]            // null = 全部显示
+      : [ { h: new Set([2, 8, 14, 20]), gap: 6 },
+          { h: MEDIUM_HOURS, gap: 3 },
+          { h: null, gap: 1 } ];
+    let hoursShown = levels[0].h;
+    for (const lv of levels) if (lv.gap * step >= 42) hoursShown = lv.h;
 
-    const dateOf08 = new Map();      // md → 08时索引
-    const firstShown = new Map();    // md → 首个显示时次索引
+    const dateOf08 = new Map();
+    const firstShown = new Map();
     const shown = new Array(N).fill(false);
     for (let i = s; i <= e; i++) {
       const m = state.timeMeta[i];
@@ -463,7 +471,7 @@ $(function () {
       interval: i => shown[i],
       formatter: (v, i) => {
         const m = state.timeMeta[i];
-        const t = String(m.hour).padStart(2, '0') + '时';
+        const t = String(m.hour).padStart(2, '0');          // 1️⃣ 纯数字，无"时"字
         return dateIdx.has(i) ? `{t|${t}}\n{d|${m.dd}}` : `{t|${t}}`;
       },
     };
@@ -488,6 +496,7 @@ $(function () {
     $('#stripCloud').toggle(state.activeStrips.has('cloud') && !!state.data);
     renderUnifiedChart();
     renderSubStrips();
+	renderWxStrip(); 
     renderDailyRain();
   }
 
@@ -695,6 +704,50 @@ $(function () {
     return html;
   }
 
+  // ---------- 天气现象条：WMO 图标行 ----------
+  // 规则：连续相同时次段只在首时次显示图标；
+  //       可见范围内任两图标间距 < 图标宽度（即会重叠）→ 整行隐藏。
+  const WX_ICON_W = 18;
+  function renderWxStrip() {
+    const $strip = $('#stripWx');
+    const $cells = $('#wxCells').empty();
+    if (!state.data) { $strip.css('visibility', 'hidden'); return; }
+    const geo = chartGeom();
+    const code = field('weather_code');
+    if (!geo || !code) { $strip.css('visibility', 'hidden'); return; }
+
+    // 可见范围内各"同代码连续段"的首时次
+    const starts = [];
+    let prev = null;
+    for (let i = 0; i < code.length; i++) {
+      const c = code[i];
+      if (c == null) { prev = null; continue; }
+      if (c !== prev) {
+        if (i >= geo.visStart && i <= geo.visEnd) starts.push({ i, c });
+        prev = c;
+      }
+    }
+
+    // 重叠判定：任相邻图标间距不足 → 隐藏整行
+    for (let k = 1; k < starts.length; k++) {
+      if ((starts[k].i - starts[k - 1].i) * geo.step < WX_ICON_W + 2) {
+        $strip.css('visibility', 'hidden');
+        return;
+      }
+    }
+
+    $strip.css('visibility', 'visible');
+    starts.forEach(s => {
+      const x = geo.x0 + s.i * geo.step;
+      const desc = WMO[s.c] || '';
+      $cells.append(
+        `<img class="wx-icon" src="${wmoIcon(s.c)}" style="left:${x}px"` +
+        ` title="${state.fullTime[s.i]} ${desc}" alt="${desc}"` +
+        ` onerror="this.style.display='none'">`);
+    });
+  }
+
+
   // ---------- 云量条 ----------
   function renderSubStrips() {
     const $cells = $('#cloudCells').empty();
@@ -781,7 +834,7 @@ $(function () {
     ctx.fillRect(8 * scale, yTop + (h - 14 * scale) / 2, 64 * scale, 14 * scale);
     ctx.fillStyle = 'rgba(0,0,0,.5)';
     ctx.font = `${11 * scale}px sans-serif`;
-    ctx.fillText('🌧 日降水', 13 * scale, yTop + h / 2 + 4 * scale);
+    ctx.fillText('🌧 雨量', 13 * scale, yTop + h / 2 + 4 * scale);
     dailyRainWindows().forEach(wd => {
       if (wd.e < geo.visStart || wd.s > geo.visEnd) return;
       const x = (geo.x0 + wd.s * geo.step) * scale;
@@ -919,9 +972,9 @@ $(function () {
 
           // 页脚（左下）
           const init = state.initTimes[state.activeModel];
-          const foot = `${MODELS[state.activeModel].label} 模式预报 · ${state.loc.name}` +
+          const foot = `${MODELS[state.activeModel].label} · ${state.loc.name}` +
             ` · 起报 ${init ? (init.estimated ? '≈' : '') + init.bjt : '—'}` +
-            ` · 生成于 ${nowBJT()}（北京时） · 数据：Open-Meteo · 气象深高`;
+            ` · 生成于 ${nowBJT()}（UTC+8, 北京时） · smc-club.pages.dev / meteoszshs.netlify.app`;
           ctx.fillStyle = 'rgba(0,0,0,.45)';
           ctx.font = `${11 * scale}px sans-serif`;
           ctx.textAlign = 'left';

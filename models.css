@@ -240,3 +240,14 @@ transition: all .3s cubic-bezier(.25, .8, .25, 1);
 @media (max-width: 1000px) {
   #stripRainDay { width: 900px; }   /* 与云量条同步，随容器横向滚动 */
 }
+
+/* ---------- 天气现象条（主图上方） ---------- */
+#stripWx { height: 24px; margin-bottom: 4px; }
+.wx-icon {
+  position: absolute; top: 50%;
+  transform: translate(-50%, -50%);
+  width: 18px; height: 18px;
+}
+@media (max-width: 1000px) {
+  #stripWx { width: 900px; }
+}
