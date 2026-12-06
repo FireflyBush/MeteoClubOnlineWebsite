@@ -4,11 +4,14 @@
  * 页面逻辑：三选一展示单个模式；切换模式/要素纯前端重绘，不重新请求
  * 时间：API 返回 UTC，前端统一转为北京时间（UTC+8）显示
  * 本版更新：
- *   · WMO 图标改用 /data/wmoicons/<code>.svg
- *   · 时间轴：日期（MM/DD）标注在每天首个显示时次的下方，随缩放动态重排
- *   · 每日降水条（08→08 求和，勾选"降水"后显示在云量条上方）
- *   · 图片导出：离屏临时图表实例（页面零变化）；永远全时段；标题右上；
- *     右下角社团 logo；气温 ±3h 局部极值数字标注
+ *   · IFS 后缀修正为 _ecmwf_ifs
+ *   · 时间轴三层架构：基础层 02/08/14/20 恒显；加密层按像素补 05/11/17/23
+ *     乃至逐时；日期 MM/DD 挂该日 08 时下，08 时不可见则挂视野内
+ *     该日首个显示时次下；缩放时动态重排
+ *   · 每日降水条（08→08 求和，仅左对齐数值）
+ *   · 图片导出：离屏临时图表（用毕即从 DOM 移除，页面零残留）；永远全时段；
+ *     标题右上；15px 页边距；右下角社团 logo；气温定时次标注
+ *     （3/7 天时效每 3h，10/14 天时效每 6h）
  * ===================================================================== */
 $(function () {
   'use strict';
@@ -42,7 +45,7 @@ $(function () {
 
   const MODELS = {
     gfs:  { suffix: '_gfs_seamless',         label: 'GFS' },
-    ifs:  { suffix: '_ecmwf_ifs04',          label: 'IFS' },
+    ifs:  { suffix: '_ecmwf_ifs',            label: 'IFS' },   // ← 修正
     aifs: { suffix: '_ecmwf_aifs025_single', label: 'AIFS' },
   };
 
@@ -54,10 +57,11 @@ $(function () {
     56: '冻毛毛雨', 57: '冻毛毛雨',
     61: '小雨', 63: '中雨', 65: '大雨',
     66: '冻雨', 67: '冻雨',
+	68: '雨夹雪', 69: '雨夹雪',
     71: '小雪', 73: '中雪', 75: '大雪', 77: '雪粒',
     80: '阵雨', 81: '阵雨', 82: '阵雨',
     85: '阵雪', 86: '阵雪',
-    95: '雷阵雨', 96: '雷阵雨伴冰雹', 99: '雷阵雨伴冰雹',
+    95: '雷阵雨', 96: '雷阵雨伴冰雹', 99: '强雷雨伴冰雹',
   };
   const wmoIcon = code => `/data/wmoicons/${code}.svg`;
 
@@ -412,13 +416,17 @@ $(function () {
     return { x0, step, visStart: s, visEnd: e };
   }
 
-  // ---------- 6️⃣ 时间轴标签：日期标注在每天"首个显示时次"的下方 ----------
-  // 规则：按当前缩放的小时像素宽选步长 h（锚定各日首时次），
-  //       每天（含被视窗截断的首日）第一个被显示的时次下方附 MM/DD。
+  // ---------- 时间轴标签（三层架构） ----------
+  // 基础层：每天固定显示 02/08/14/20；
+  // 加密层：3h 间隔达 42px 时补 05/11/17/23，单时次达 42px 时全显；
+  // 日期层：MM/DD 挂该日 08 时下；08 时不可见则挂视野内该日首个显示时次下。
   const AXIS_RICH = {
     t: { fontSize: 11, color: '#333', lineHeight: 14 },
     d: { fontSize: 10, color: '#888', lineHeight: 13 },
   };
+  const BASE_HOURS   = new Set([2, 8, 14, 20]);
+  const MEDIUM_HOURS = new Set([2, 5, 8, 11, 14, 17, 20, 23]);
+
   function buildAxisPlan(inst = chart, range) {
     const N = state.timeAxis.length;
     if (!N) return;
@@ -428,30 +436,35 @@ $(function () {
            - inst.convertToPixel({ xAxisIndex: 0 }, 0);
     } catch { return; }
     if (!Number.isFinite(step) || step <= 0) return;
-    const h = [1, 2, 3, 6, 12, 24].find(s => s * step >= 42) || 24;
     const [s, e] = range || visibleIndexRange(inst);
-    // 各时次所属日的首时次索引
-    const dayStart = new Array(N);
-    for (let i = 0; i < N; i++) {
-      dayStart[i] = (i === 0 || state.timeMeta[i].md !== state.timeMeta[i - 1].md) ? i : dayStart[i - 1];
-    }
+
+    let hoursShown = BASE_HOURS;
+    if (3 * step >= 42) hoursShown = MEDIUM_HOURS;
+    if (step >= 42) hoursShown = null;   // null = 全部显示
+
+    const dateOf08 = new Map();      // md → 08时索引
+    const firstShown = new Map();    // md → 首个显示时次索引
     const shown = new Array(N).fill(false);
     for (let i = s; i <= e; i++) {
-      if ((i - dayStart[i]) % h === 0) shown[i] = true;
+      const m = state.timeMeta[i];
+      const vis = !hoursShown || hoursShown.has(m.hour);
+      shown[i] = vis;
+      if (!vis) continue;
+      if (!firstShown.has(m.md)) firstShown.set(m.md, i);
+      if (m.hour === 8) dateOf08.set(m.md, i);
     }
-    shown[s] = true;                       // 视窗首个时次必显示（防止空白起点）
-    // 每天第一个被显示的时次 → 挂日期
-    const firstOfDay = new Set();
-    let lastDay = -1;
-    for (let i = s; i <= e; i++) {
-      if (shown[i] && dayStart[i] !== lastDay) { firstOfDay.add(i); lastDay = dayStart[i]; }
-    }
+
+    const dateIdx = new Set();
+    firstShown.forEach((fi, md) => {
+      dateIdx.add(dateOf08.get(md) ?? fi);
+    });
+
     axisPlan = {
       interval: i => shown[i],
       formatter: (v, i) => {
         const m = state.timeMeta[i];
         const t = String(m.hour).padStart(2, '0') + '时';
-        return firstOfDay.has(i) ? `{t|${t}}\n{d|${m.dd}}` : `{t|${t}}`;
+        return dateIdx.has(i) ? `{t|${t}}\n{d|${m.dd}}` : `{t|${t}}`;
       },
     };
   }
@@ -632,7 +645,7 @@ $(function () {
     }, { notMerge: true });
 
     layoutBars();
-    refreshAxisLabels();     // 需渲染后的像素几何，故在 setOption 之后
+    refreshAxisLabels();
   }
 
   function layoutBars() {
@@ -735,24 +748,16 @@ $(function () {
     });
   }
 
-  // ---------- 5️⃣ 气温局部极值（±3h：≥ 窗口内所有时次；要求至少严格大于/小于一个，平顶只标一次） ----------
-  function tempExtremes() {
+  // ---------- 导出图气温标注点：定时次（3/7天→每3h；10/14天→每6h） ----------
+  function tempLabelPoints() {
     const T = field('temperature_2m');
     if (!T) return [];
+    const every = state.days <= 7 ? 3 : 6;
     const out = [];
     for (let i = 0; i < T.length; i++) {
       const v = T[i];
       if (v == null || !Number.isFinite(v)) continue;
-      let strictMax = false, strictMin = false, okMax = true, okMin = true;
-      for (let k = i - 3; k <= i + 3; k++) {
-        if (k === i || k < 0 || k >= T.length) continue;
-        const u = T[k];
-        if (u == null || !Number.isFinite(u)) continue;
-        if (v < u) okMax = false; else if (v > u) strictMax = true;
-        if (v > u) okMin = false; else if (v < u) strictMin = true;
-      }
-      if (okMax && strictMax) out.push({ i, v, type: 'max' });
-      if (okMin && strictMin) out.push({ i, v, type: 'min' });
+      if (state.timeMeta[i].hour % every === 0) out.push({ i, v });
     }
     return out;
   }
@@ -785,7 +790,7 @@ $(function () {
       ctx.fillRect(x, yTop, wpx, h);
       ctx.strokeStyle = 'rgba(0,0,0,.15)';
       ctx.strokeRect(x + .5, yTop + .5, wpx - 1, h - 1);
-      if (wpx > 22 * scale) {                 // 左对齐，只留数值
+      if (wpx > 22 * scale) {
         ctx.fillStyle = wd.sum > 0 ? '#1565a8' : '#6b8ba4';
         ctx.font = `${10 * scale}px sans-serif`;
         ctx.fillText(`${wd.sum.toFixed(1)}mm`, x + 4 * scale, yTop + h / 2 + 4 * scale);
@@ -793,7 +798,6 @@ $(function () {
     });
     return h + STRIP_GAP * scale;
   }
-
 
   function drawCloudStrip(ctx, yTop, scale, geo) {
     const h = STRIP_CLOUD_H * scale;
@@ -813,24 +817,29 @@ $(function () {
     return h + STRIP_GAP * scale;
   }
 
-  // ---------- 1️⃣2️⃣3️⃣5️⃣ 图片导出：离屏临时图表实例，页面零变化 ----------
+  // ---------- 图片导出：离屏临时图表（用毕即从 DOM 移除，零残留） ----------
   function exportChart() {
     if (!state.data) { setStatus('⏳ 数据尚未加载，无法导出', true); return; }
     setStatus('⏳ 正在生成图片…');
     logoPromise = logoPromise || loadLogo();
     logoPromise.then(logo => { try {
-      // —— 离屏容器：固定于视口原点、不可见，不产生滚动条 ——
-      let $host = $('#exportHost');
-      if (!$host.length) {
-        $host = $('<div id="exportHost">').css({
-          position: 'fixed', left: 0, top: 0,
-          visibility: 'hidden', pointerEvents: 'none', zIndex: -1,
-        }).appendTo('body');
-      }
-      $host.width(chart.getWidth()).height(chart.getHeight());
-      const expChart = echarts.init($host[0], null, { renderer: 'canvas' });
+      // —— 每次新建离屏容器（fixed 定位 + 不可见，且导出后彻底移除） ——
+      const host = document.createElement('div');
+      host.id = 'exportHost';
+      host.style.cssText =
+        'position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;z-index:-1;';
+      host.style.width  = chart.getWidth() + 'px';
+      host.style.height = chart.getHeight() + 'px';
+      document.body.appendChild(host);
+      const expChart = echarts.init(host, null, { renderer: 'canvas' });
 
-      // —— 复制主图表 option，叠加导出配置 ——
+      // 出图后统一清理：dispose + 移除容器（无论成功失败）
+      const cleanup = () => {
+        try { expChart.dispose(); } catch {}
+        if (host.parentNode) host.parentNode.removeChild(host);
+      };
+
+      // —— 复制主图表 option，叠加导出专用配置 ——
       const opt = chart.getOption();
       opt.animation = false;
       opt.dataZoom = [];                                                     // 永远全时段
@@ -842,16 +851,16 @@ $(function () {
         refreshAxisLabels(expChart, [0, N - 1]);
         const geo = chartGeom(expChart, [0, N - 1]);
 
-        // —— 5️⃣ 极值点：先在副图表上取像素坐标（dispose 前必须算好） ——
-        let extremePts = [];
+        // —— 气温定时次标注点：dispose 前取好像素坐标 ——
+        let labelPts = [];
         if (state.activeVars.has('temperature')) {
-          const ex = tempExtremes();
+          const pts = tempLabelPoints();
           const si = (opt.series || []).findIndex(s => s.name === '气温');
-          if (ex.length && si >= 0) {
-            extremePts = ex.map(e => {
+          if (pts.length && si >= 0) {
+            labelPts = pts.map(e => {
               try {
                 const p = expChart.convertToPixel({ seriesIndex: si }, [e.i, e.v]);
-                return { x: p[0], y: p[1], v: e.v, type: e.type };
+                return { x: p[0], y: p[1], v: e.v };
               } catch { return null; }
             }).filter(Boolean);
           }
@@ -859,9 +868,9 @@ $(function () {
 
         const scale = 2;
         const url = expChart.getDataURL({ pixelRatio: scale, type: 'png', backgroundColor: '#fff' });
-        expChart.dispose();
+        cleanup();                       // ← 立即清理，不留任何 DOM 残留
 
-        const PAD = 15;                                     // 4️⃣ 15px 页边距
+        const PAD = 15;                  // 页边距
         const padPx = PAD * scale;
         const showRain  = state.activeVars.has('precipitation');
         const showCloud = state.activeStrips.has('cloud');
@@ -877,10 +886,9 @@ $(function () {
           const ctx = canvas.getContext('2d');
           ctx.fillStyle = '#fff';
           ctx.fillRect(0, 0, canvas.width, canvas.height);
-          ctx.drawImage(img, padPx, padPx);                 // 图表进边距
+          ctx.drawImage(img, padPx, padPx);
 
-          // 附属条：整体平移进边距坐标系
-          let y;
+          // 附属条（平移进边距坐标系）
           ctx.save();
           ctx.translate(padPx, padPx);
           let yy = img.height;
@@ -889,30 +897,27 @@ $(function () {
             if (showCloud) yy += drawCloudStrip(ctx, yy, scale, geo);
           }
           ctx.restore();
-          y = padPx + yy;
+          const y = padPx + yy;
 
-          // —— 5️⃣ 极值标注直接画在合成图上（数据点旁，必然可见） ——
-          extremePts.forEach(pt => {
+          // —— 气温定时次标注：小圆点 + 数字，统一置于点上方 ——
+          labelPts.forEach(pt => {
             const cx = padPx + pt.x * scale;
             const cy = padPx + pt.y * scale;
-            const isMax = pt.type === 'max';
-            const col = isMax ? '#d35618' : '#2456a6';
             ctx.beginPath();
-            ctx.arc(cx, cy, 3.5 * scale, 0, Math.PI * 2);
-            ctx.fillStyle = col;
+            ctx.arc(cx, cy, 3 * scale, 0, Math.PI * 2);
+            ctx.fillStyle = '#d35618';
             ctx.fill();
             ctx.strokeStyle = '#fff';
             ctx.lineWidth = 1.2 * scale;
             ctx.stroke();
-            ctx.font = `bold ${10 * scale}px sans-serif`;
-            ctx.textAlign = isMax ? 'center' : 'center';
-            ctx.textBaseline = isMax ? 'bottom' : 'top';
-            ctx.fillStyle = col;
-            ctx.fillText(pt.v.toFixed(1) + '°',
-              cx, isMax ? cy - 5 * scale : cy + 5 * scale);
+            ctx.font = `${10 * scale}px sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'bottom';
+            ctx.fillStyle = '#d35618';
+            ctx.fillText(pt.v.toFixed(1) + '°', cx, cy - 4 * scale);
           });
 
-          // 页脚（左下，含在底部边距内）
+          // 页脚（左下）
           const init = state.initTimes[state.activeModel];
           const foot = `${MODELS[state.activeModel].label} 模式预报 · ${state.loc.name}` +
             ` · 起报 ${init ? (init.estimated ? '≈' : '') + init.bjt : '—'}` +
@@ -929,8 +934,9 @@ $(function () {
             ctx.drawImage(logo, canvas.width - lw - padPx,
                           y + (footerH * scale - lh) / 2, lw, lh);
           }
-          // 触发下载
+          // 触发下载（隐藏锚点，点击后立即移除）
           const a = document.createElement('a');
+          a.style.display = 'none';
           a.download = `models_${MODELS[state.activeModel].label}_${state.loc.name}_${Date.now()}.png`;
           a.href = canvas.toDataURL('image/png');
           document.body.appendChild(a);
@@ -940,10 +946,9 @@ $(function () {
         } catch (e) { setStatus('❌ 图片合成失败：' + e.message, true); } };
         img.onerror = () => setStatus('❌ 图表图像读取失败', true);
         img.src = url;
-      } catch (e) { setStatus('❌ 导出失败：' + e.message, true); } }));
+      } catch (e) { cleanup(); setStatus('❌ 导出失败：' + e.message, true); } }));
     } catch (e) { setStatus('❌ 导出失败：' + e.message, true); } });
   }
-
 
   (function buildBeaufortRef() {
     BEAUFORT_SCALE.forEach(b => {
