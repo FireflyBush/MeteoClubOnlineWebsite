@@ -6,6 +6,8 @@
  * 缓存：服务端 Function 10 分钟边缘缓存（functions/api/models-proxy.js）
  * 时间：API 返回 UTC，前端统一转为北京时间（UTC+8）显示
  * 要素可用性：模式不提供的要素，开关自动禁用并标注，不再静默跳过
+ * 更新：WMO 图标改用 /data/wmoicons/<code>.svg；时间轴每日 08 时锚定加粗；
+ *       新增每日降水条（08→08 求和）；新增图片导出（图表 canvas + 附属条重绘合成）
  * ===================================================================== */
 $(function () {
   'use strict';
@@ -13,47 +15,26 @@ $(function () {
   // ---------- 配置 ----------
   const PROXY = '/api/models-proxy?url=';
   const PROXY_TTL_MS = 10 * 60 * 1000;
-//  const LAT = 22.552188, LON = 114.025106;
   const MOBILE_BP = '(max-width: 1000px)';
   const MOBILE_CHART_W = 900;
   // ---------- 位置 ----------
+  const DEFAULT_LOC = { name: '深圳市高级中学中心校区', lat: 22.552188, lon: 114.025106 };
 
-const DEFAULT_LOC = { name: '深圳市高级中学中心校区', lat: 22.552188, lon: 114.025106 };
-// ---------- 位置搜索：区/县 → 坐标（Photon / OSM 数据源） ----------
-// Photon 返回 GeoJSON：features[].geometry.coordinates = [lon, lat]（经度在前！）
-const GEO_URL = q =>
-  `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}` +
-  `&lat=${DEFAULT_LOC.lat}&lon=${DEFAULT_LOC.lon}&lang=default&limit=20`;
-//   ↑ lang=default：返回 OSM 原生名称，中文查询 → 中文结果
-//   ↑ lat/lon：位置偏置（不强制过滤范围），让华南/国内结果排序靠前
-// ---------- 位置搜索：乡镇/街道级 → 坐标（Photon / OSM 数据源） ----------
-const REGION_OK = new Set(['CN', 'HK', 'MO', 'TW']);
-
-// 放行的行政区划颗粒度（osm_value）：
-//   city        地级市 / 直辖市辖区（深圳市、浦东新区、唐山市）
-//   county      县 / 县级市
-//   district    市辖区（Photon 对部分区也标此值）
-//   municipality 州 / 盟 / 开发区等次级政区
-//   town        镇
-//   township    乡
-//   suburb      街道（OSM 中国城市街道办的常见标记）
-//   borough     区（港澳十八区常用）
-//   quarter     街道/片区（低于 suburb 一级，中国街道另一种标记）
-const LOC_OSM_VALUE_OK = new Set([
-  'city', 'county', 'district', 'municipality',
-  'town', 'township',
-  'suburb', 'borough', 'quarter',
-]);
-// 明确排除：行政村及以下、楼盘小区
-const LOC_OSM_VALUE_BLOCK = new Set([
-  'village',              // 行政村
-  'hamlet',               // 自然村
-  'neighbourhood',        // 小区/楼盘（香蜜湖水榭花都即此标记）
-  'isolated_dwelling',    // 独居点
-  'farm',                 // 农场
-  'locality',             // 未分类聚落（Photon 对楼盘常给此值）
-]);
-
+  // ---------- 位置搜索：乡镇/街道级 → 坐标（Photon / OSM 数据源） ----------
+  // Photon 返回 GeoJSON：features[].geometry.coordinates = [lon, lat]（经度在前！）
+  const GEO_URL = q =>
+    `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}` +
+    `&lat=${DEFAULT_LOC.lat}&lon=${DEFAULT_LOC.lon}&lang=default&limit=20`;
+  const REGION_OK = new Set(['CN', 'HK', 'MO', 'TW']);
+  // 放行的行政区划颗粒度（osm_value）
+  const LOC_OSM_VALUE_OK = new Set([
+    'city', 'county', 'district', 'municipality',
+    'town', 'township', 'suburb', 'borough', 'quarter',
+  ]);
+  // 明确排除：行政村及以下、楼盘小区
+  const LOC_OSM_VALUE_BLOCK = new Set([
+    'village', 'hamlet', 'neighbourhood', 'isolated_dwelling', 'farm', 'locality',
+  ]);
 
   const HOURLY_VARS = [
     'temperature_2m', 'relative_humidity_2m', 'dew_point_2m',
@@ -64,44 +45,49 @@ const LOC_OSM_VALUE_BLOCK = new Set([
 
   const MODELS = {
     gfs:  { suffix: '_gfs_seamless',         label: 'GFS' },
-    ifs:  { suffix: '_ecmwf_ifs',         label: 'IFS' },
+    ifs:  { suffix: '_ecmwf_ifs04',          label: 'IFS' },
     aifs: { suffix: '_ecmwf_aifs025_single', label: 'AIFS' },
   };
 
+  // 1️⃣ WMO 天气代码 → 中文描述；图标为 /data/wmoicons/<code>.svg
   const WMO = {
-    0: ['晴', '☀️'],       1: ['少云', '🌤️'],  2: ['多云', '⛅'],  3: ['阴', '☁️'],
-    45: ['雾', '🌫️'],     48: ['雾凇', '🌫️'],
-    51: ['毛毛雨', '🌦️'], 53: ['毛毛雨', '🌦️'],  55: ['毛毛雨', '🌦️'],
-    56: ['冻毛毛雨', '🌧️'], 57: ['冻毛毛雨', '🌧️'],
-    61: ['小雨', '🌧️'],   63: ['中雨', '🌧️'],    65: ['大雨', '🌧️'],
-    66: ['冻雨', '🌧️'],   67: ['冻雨', '🌧️'],
-    71: ['小雪', '❄️️️'],   73: ['中雪', '❄️️'],    75: ['大雪', '❄️'],   77: ['雪粒', '🌨️'],
-    80: ['阵雨', '🌦️'],   81: ['阵雨', '🌦️'],    82: ['阵雨', '⛈️'],
-    85: ['阵雪', '🌨️'],   86: ['阵雪', '🌨️'],
-    95: ['雷阵雨', '⛈️'], 96: ['雷阵雨伴冰雹', '⛈️'], 99: ['雷阵雨伴冰雹', '⛈️'],
+    0: '晴', 1: '少云', 2: '多云', 3: '阴',
+    45: '雾', 48: '雾凇',
+    51: '毛毛雨', 53: '毛毛雨', 55: '毛毛雨',
+    56: '冻毛毛雨', 57: '冻毛毛雨',
+    61: '小雨', 63: '中雨', 65: '大雨',
+    66: '冻雨', 67: '冻雨',
+	68: '雨夹雪', 69: '雨夹雪',
+    71: '小雪', 73: '中雪', 75: '大雪', 77: '冰粒',
+    80: '阵雨', 81: '阵雨', 82: '阵雨',
+    85: '阵雪', 86: '阵雪',
+    95: '雷阵雨', 96: '雷阵雨伴冰雹', 99: '强雷雨伴冰雹',
   };
+  const wmoIcon = code => `/data/wmoicons/${code}.svg`;
 
-  // 要素注册表：axisKey = 同单位共轴分组
-const UNIFIED_DEFS = {
-  temperature:   { label: '气温', axisKey: 'temp', type: 'line', color: 'rgba(211, 86, 24, 1)' },
-  dew_point:     { label: '露点', axisKey: 'temp', type: 'line', color: 'rgba(255, 153, 41, 1)' },
-  apparent:      { label: '体感', axisKey: 'temp', type: 'line', color: 'rgba(243, 199, 93, 1)', computed: true },
-  humidity:      { label: '湿度', axisKey: 'pct',  type: 'line', color: 'rgba(131, 165, 253, 1)' },
-  wind_speed:    { label: '风速', axisKey: 'wind', type: 'line', color: 'rgba(91, 192, 200, 1)', beaufort: true },
-  wind_gusts:    { label: '阵风', axisKey: 'wind', type: 'line', color: 'rgba(255, 134, 169, 1)', beaufort: true },
-  pressure:      { label: '气压', axisKey: 'pres', type: 'line', color: 'rgba(72, 116, 203, 0.35)' },
-  precipitation: { label: '降水', axisKey: 'rain', type: 'bar',  color: 'rgba(0, 178, 72, 1)' },
-};
-const AXIS_META = {
-  temp: { name: '°C',   side: 'left' },
-  pres: { name: 'hPa',  side: 'left' },
-  pct:  { name: '%',    side: 'right' },
-  rain: { name: 'mm',   side: 'right' },
-  wind: { name: 'km/h', side: 'right' },
-};
-const AXIS_SLOT_W = 50;   // 每根 Y 轴占用的横向空间（px），offset 与边距统一用它算
+  // 要素注册表：axisKey = 同单位共轴分组（要素色已按微调版合并）
+  const UNIFIED_DEFS = {
+    temperature:   { label: '气温', axisKey: 'temp', type: 'line', color: 'rgba(211, 86, 24, 1)' },
+    dew_point:     { label: '露点', axisKey: 'temp', type: 'line', color: 'rgba(255, 153, 41, 1)' },
+    apparent:      { label: '体感', axisKey: 'temp', type: 'line', color: 'rgba(243, 199, 93, 1)', computed: true },
+    humidity:      { label: '湿度', axisKey: 'pct',  type: 'line', color: 'rgba(131, 165, 253, 1)' },
+    wind_speed:    { label: '风速', axisKey: 'wind', type: 'line', color: 'rgba(91, 192, 200, 1)', beaufort: true },
+    wind_gusts:    { label: '阵风', axisKey: 'wind', type: 'line', color: 'rgba(255, 134, 169, 1)', beaufort: true },
+    pressure:      { label: '气压', axisKey: 'pres', type: 'line', color: 'rgba(72, 116, 203, 0.35)' },
+    precipitation: { label: '降水', axisKey: 'rain', type: 'bar',  color: 'rgba(0, 178, 72, 1)' },
+  };
+  const AXIS_META = {
+    temp: { name: '°C',   side: 'left' },
+    pres: { name: 'hPa',  side: 'left' },
+    pct:  { name: '%',    side: 'right' },
+    rain: { name: 'mm',   side: 'right' },
+    wind: { name: 'km/h', side: 'right' },
+  };
+  const AXIS_SLOT_W = 50;
   const RAIN_CAP = 40;
   const WIND_DEFAULT_MAX = 75;
+  // 附属条几何常量（与 models.css 保持一致，导出图片时复用）
+  const STRIP_RAIN_H = 24, STRIP_CLOUD_H = 26, STRIP_GAP = 4;
 
   // ---------- 状态 ----------
   const state = {
@@ -110,32 +96,33 @@ const AXIS_SLOT_W = 50;   // 每根 Y 轴占用的横向空间（px），offset 
     activeStrips: new Set(['cloud']),
     days: 7,
     windUnit: 'kmh',
-	loc: null,   // { name, lat, lon }，加载时从 localStorage 恢复
+    loc: null,
     showBands: false,
     data: null,
     timeAxis: [],
     fullTime: [],
-    initTimes: { gfs: null, ifs: null, aifs: null },   // { utc, bjt, estimated }
+    timeMeta: [],        // 2️⃣ 与 timeAxis 平行：{ md:'X月X日', hour:8 }
+    hourStep: 1,         // 2️⃣ 非 08 时标签的显示步长（小时）
+    firstEightIdx: -1,   // 2️⃣ 首个 08 时的索引（步长锚点）
+    initTimes: { gfs: null, ifs: null, aifs: null },
     fetchedAt: 0,
   };
   let precipActual = [];
 
   const mq = window.matchMedia(MOBILE_BP);
   const isMobile = () => mq.matches;
-  
-  // Metadata API：各模式起报时间查询地址（从 model-updates 页各模型 Link 复制）
-const MODEL_META_URLS = {
-  gfs:  'https://api.open-meteo.com/data/ncep_gfs025/static/meta.json',
-  ifs:  'https://api.open-meteo.com/data/ecmwf_ifs/static/meta.json',
-  aifs: 'https://api.open-meteo.com/data/ecmwf_aifs025_single/static/meta.json',
-};
-// 兜底发布延迟（小时）：由 model-updates 页实测差值归纳（18Z 起报分别于 ~23:34Z / 01:17Z / 23:40Z 可用）
-const RUN_DELAY_H = { gfs: 6, ifs: 6, aifs: 6 };
 
+  // Metadata API：各模式起报时间查询地址
+  const MODEL_META_URLS = {
+    gfs:  'https://api.open-meteo.com/data/ncep_gfs025/static/meta.json',
+    ifs:  'https://api.open-meteo.com/data/ecmwf_ifs/static/meta.json',
+    aifs: 'https://api.open-meteo.com/data/ecmwf_aifs025_single/static/meta.json',
+  };
+  const RUN_DELAY_H = { gfs: 6, ifs: 6, aifs: 6 };
 
   const chart = echarts.init(document.getElementById('mainChart'));
 
-  // 缩放/平移时实时重排降水柱宽与云量条（rAF 节流）
+  // 缩放/平移时实时重排降水柱宽、云量条、每日降水条，并更新时间轴步长（rAF 节流）
   let dzRaf = null;
   chart.on('dataZoom', () => {
     if (dzRaf) return;
@@ -143,6 +130,8 @@ const RUN_DELAY_H = { gfs: 6, ifs: 6, aifs: 6 };
       dzRaf = null;
       layoutBars();
       renderSubStrips();
+      renderDailyRain();
+      updateTimeLabelStep();
     });
   });
 
@@ -156,6 +145,8 @@ const RUN_DELAY_H = { gfs: 6, ifs: 6, aifs: 6 };
       chart.resize();
       layoutBars();
       renderSubStrips();
+      renderDailyRain();
+      updateTimeLabelStep();
     }
   }
   $(window).on('resize', onViewportChange);
@@ -177,6 +168,12 @@ const RUN_DELAY_H = { gfs: 6, ifs: 6, aifs: 6 };
       time: `${p(b.getUTCHours())}:${p(b.getUTCMinutes())}`,
     };
   }
+  // 4️⃣ 导出图片页脚用的"当前北京时间"
+  function nowBJT() {
+    const b = new Date(Date.now() + 8 * 3600000);
+    const p = n => String(n).padStart(2, '0');
+    return `${b.getUTCMonth() + 1}/${b.getUTCDate()} ${p(b.getUTCHours())}:${p(b.getUTCMinutes())}`;
+  }
 
   // ---------- Steadman 体感温度 ----------
   function apparentTemperature(T, RH, v) {
@@ -184,76 +181,67 @@ const RUN_DELAY_H = { gfs: 6, ifs: 6, aifs: 6 };
     return T + 0.33 * RH / 100 * 6.105 * Math.exp(17.27 * T / (237.7 + T)) - 4;
   }
 
-// ---------- 位置搜索：区/县 → 坐标 ----------
-function locLabel(r) {
-  // 大陆：地级市（或县级市county/区）+ 省；港澳台：state。
-  // 去重处理 name 与 city 重名（如搜"深圳"→"深圳市（广东省）"而非"深圳市（深圳市·广东省）"）
-  const parts = [r.county || r.city || r.district, r.state]
-    .filter((v, i, a) => v && a.indexOf(v) === i);
-  return parts.length ? `${r.name}（${parts.join('·')}）` : r.name;
-}
-
-function isAcceptable(r) {
-  const cc = (r.countrycode || '').toUpperCase();
-  if (!REGION_OK.has(cc)) return false;
-  // 行政区划必然是 place=*；楼盘/商场/道路/车站的 osm_key 是 building/amenity/highway/railway…
-  if (r.osm_key !== 'place') return false;
-  if (LOC_OSM_VALUE_BLOCK.has(r.osm_value)) return false;
-  return LOC_OSM_VALUE_OK.has(r.osm_value);
-}
-
-async function searchLocation() {
-  const q = $('#locInput').val().trim();
-  if (!q) return;
-  const $box =$('#locResults').empty().show();
-  try {
-    const res = await fetch(GEO_URL(q));
-    const j = await res.json();
-    // 归一化：摊平 properties，并把 [lon, lat] 还原为 latitude / longitude
-    // → 下游 locLabel / applyLocation / title 坐标显示全部保持原签名不变
-    const hits = (j.features || [])
-      .map(f => ({
-        ...f.properties,
-        latitude: f.geometry.coordinates[1],
-        longitude: f.geometry.coordinates[0],
-      }))
-      .filter(isAcceptable);
-    // 按显示名去重（Photon 常对同一地点返回 city/district 双条目）
-    const seen = new Set();
-    const uniq = hits.filter(r => {
-      const k = locLabel(r);
-      if (seen.has(k)) return false;
-      seen.add(k);
-      return true;
-    });
-    if (!uniq.length) {
-      $box.html('<div class="loc-empty">未找到匹配的结果，试试增减行政区划名（如“鼓楼”↔️“鼓楼区”）</div>');
-      return;
-    }
-    uniq.slice(0, 12).forEach(r => {
-      $('<div class="loc-item">').text(locLabel(r))
-        .attr('title', `${r.latitude.toFixed(4)},${r.longitude.toFixed(4)}`)
-        .on('click', () => applyLocation(r))
-        .appendTo($box);
-    });
-  } catch {
-    $box.html('<div class="loc-empty">查询失败，请稍后重试</div>');
+  // ---------- 位置搜索 ----------
+  function locLabel(r) {
+    const parts = [r.county || r.city || r.district, r.state]
+      .filter((v, i, a) => v && a.indexOf(v) === i);
+    return parts.length ? `${r.name}（${parts.join('·')}）` : r.name;
   }
-}
-function applyLocation(r) {
-  $('#locResults').hide();
-  state.loc = { name: locLabel(r), lat: r.latitude, lon: r.longitude };
-  try { localStorage.setItem('wx_loc', JSON.stringify(state.loc)); } catch {}
-  $('#locCur').text('📍 ' + state.loc.name);
-  fetchData();
-}
-function resetLocation() {
-  state.loc = { ...DEFAULT_LOC };
-  try { localStorage.removeItem('wx_loc'); } catch {}
-  $('#locCur').text('📍 ' + DEFAULT_LOC.name + '（默认）');
-  fetchData();
-}
-
+  function isAcceptable(r) {
+    const cc = (r.countrycode || '').toUpperCase();
+    if (!REGION_OK.has(cc)) return false;
+    if (r.osm_key !== 'place') return false;
+    if (LOC_OSM_VALUE_BLOCK.has(r.osm_value)) return false;
+    return LOC_OSM_VALUE_OK.has(r.osm_value);
+  }
+  async function searchLocation() {
+    const q = $('#locInput').val().trim();
+    if (!q) return;
+    const $box = $('#locResults').empty().show();
+    try {
+      const res = await fetch(GEO_URL(q));
+      const j = await res.json();
+      const hits = (j.features || [])
+        .map(f => ({
+          ...f.properties,
+          latitude: f.geometry.coordinates[1],
+          longitude: f.geometry.coordinates[0],
+        }))
+        .filter(isAcceptable);
+      const seen = new Set();
+      const uniq = hits.filter(r => {
+        const k = locLabel(r);
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
+      if (!uniq.length) {
+        $box.html('<div class="loc-empty">未找到匹配的结果，试试增减行政区划名（如“鼓楼”↔️“鼓楼区”）</div>');
+        return;
+      }
+      uniq.slice(0, 12).forEach(r => {
+        $('<div class="loc-item">').text(locLabel(r))
+          .attr('title', `${r.latitude.toFixed(4)},${r.longitude.toFixed(4)}`)
+          .on('click', () => applyLocation(r))
+          .appendTo($box);
+      });
+    } catch {
+      $box.html('<div class="loc-empty">查询失败，请稍后重试</div>');
+    }
+  }
+  function applyLocation(r) {
+    $('#locResults').hide();
+    state.loc = { name: locLabel(r), lat: r.latitude, lon: r.longitude };
+    try { localStorage.setItem('wx_loc', JSON.stringify(state.loc)); } catch {}
+    $('#locCur').text('📍 ' + state.loc.name);
+    fetchData();
+  }
+  function resetLocation() {
+    state.loc = { ...DEFAULT_LOC };
+    try { localStorage.removeItem('wx_loc'); } catch {}
+    $('#locCur').text('📍 ' + DEFAULT_LOC.name + '（默认）');
+    fetchData();
+  }
 
   // ---------- 字段访问 ----------
   function field(base) {
@@ -263,10 +251,8 @@ function resetLocation() {
     if (!arr || !arr.some(v => v !== null)) return null;
     return arr;
   }
-  // 当前模式是否提供某要素（用于开关禁用反馈）
   function modelHas(base) { return field(base) !== null; }
 
-  // 要素 → 底层字段映射（体感为派生量，跟随气温）
   const VAR_BASE = {
     temperature: 'temperature_2m', dew_point: 'dew_point_2m',
     humidity: 'relative_humidity_2m', wind_speed: 'wind_speed_10m',
@@ -274,11 +260,10 @@ function resetLocation() {
     precipitation: 'rain', apparent: 'temperature_2m',
   };
 
-  // ---------- 数据获取（单请求三模式全要素） ----------
+  // ---------- 数据获取 ----------
   async function fetchData() {
     setStatus('⏳ 正在获取模式数据…');
-	  fetchInitTimes();                          // fire-and-forget
-  // ……原有主请求逻辑不变，仅删除结尾对 state.initTimeBJT 的赋值……
+    fetchInitTimes();
     const params = new URLSearchParams({
       latitude: state.loc.lat,
       longitude: state.loc.lon,
@@ -300,17 +285,24 @@ function resetLocation() {
         const r = toBJT(t);
         return `${r.date} ${r.time}`;
       });
+      // 2️⃣3️⃣ 构建时间元数据 + 08 时锚点索引
+      state.timeMeta = json.hourly.time.map(t => {
+        const r = toBJT(t);
+        const [mo, da] = r.date.split('/');
+        return { md: `${mo}月${da}日`, hour: +r.time.split(':')[0] };
+      });
+      state.firstEightIdx = state.timeMeta.findIndex(m => m.hour === 8);
       state.fetchedAt = Date.now();
       setStatus('');
     } catch (e) {
       setStatus('❌ 数据获取失败：' + e.message, true);
     }
     updateInitTable();
-    updateVarAvailability();   // 按新数据的可用性刷新开关状态
+    updateVarAvailability();
     renderAll();
   }
 
-  // ---------- 要素可用性反馈：当前模式缺的要素，开关禁用 + 打点提示 ----------
+  // ---------- 要素可用性 ----------
   function updateVarAvailability() {
     if (!state.data) return;
     const label = MODELS[state.activeModel].label;
@@ -321,7 +313,6 @@ function resetLocation() {
       const $lbl = $(this).closest('label');
       $lbl.attr('title', available ? '' : `${label} 模式不提供此要素，请切换 GFS / IFS 查看`);
       $lbl.toggleClass('var-disabled', !available);
-      // 当前选中的要素恰好不可用 → 自动取消勾选并从激活集中移除
       if (!available && state.activeVars.has(v)) {
         $(this).prop('checked', false);
         state.activeVars.delete(v);
@@ -329,33 +320,31 @@ function resetLocation() {
     });
   }
 
-function fmtInit(d, estimated) {
-  const p = n => String(n).padStart(2, '0');
-  const b = new Date(d.getTime() + 8 * 3600000);
-  return {
-    utc: `${p(d.getUTCDate())}.${p(d.getUTCMonth() + 1)}.${d.getUTCFullYear()}, ${p(d.getUTCHours())}Z`,
-    bjt: `${d.getUTCMonth() + 1}/${b.getUTCDate()} ${p(b.getUTCHours())}:${p(b.getUTCMinutes())}`,
-    estimated,
-  };
-}
+  function fmtInit(d, estimated) {
+    const p = n => String(n).padStart(2, '0');
+    const b = new Date(d.getTime() + 8 * 3600000);
+    return {
+      utc: `${p(d.getUTCDate())}.${p(d.getUTCMonth() + 1)}.${d.getUTCFullYear()}, ${p(d.getUTCHours())}Z`,
+      bjt: `${d.getUTCMonth() + 1}/${b.getUTCDate()} ${p(b.getUTCHours())}:${p(b.getUTCMinutes())}`,
+      estimated,
+    };
+  }
 
-async function fetchInitTimes() {
-  await Promise.allSettled(Object.entries(MODEL_META_URLS).map(async ([k, url]) => {
-    try {
-      const res = await fetch(PROXY + encodeURIComponent(url));   // 复用现有代理，规避跨域
-      const j = await res.json();
-      const ts = j.last_run_initialisation_time;
-      if (!ts) throw new Error('missing field');
-      state.initTimes[k] = fmtInit(new Date(ts * 1000), false);
-    } catch {
-      // 兜底：按 6 小时循环 + 各模式发布延迟反推
-      const est = Math.floor((Date.now() / 3600000 - RUN_DELAY_H[k]) / 6) * 6;
-      state.initTimes[k] = fmtInit(new Date(est * 3600000), true);
-    }
-  }));
-  updateInitTable();
-}
-
+  async function fetchInitTimes() {
+    await Promise.allSettled(Object.entries(MODEL_META_URLS).map(async ([k, url]) => {
+      try {
+        const res = await fetch(PROXY + encodeURIComponent(url));
+        const j = await res.json();
+        const ts = j.last_run_initialisation_time;
+        if (!ts) throw new Error('missing field');
+        state.initTimes[k] = fmtInit(new Date(ts * 1000), false);
+      } catch {
+        const est = Math.floor((Date.now() / 3600000 - RUN_DELAY_H[k]) / 6) * 6;
+        state.initTimes[k] = fmtInit(new Date(est * 3600000), true);
+      }
+    }));
+    updateInitTable();
+  }
 
   // ---------- 序列提取 ----------
   function getSeries(varName) {
@@ -419,18 +408,60 @@ async function fetchInitTimes() {
     } catch { return [0, N - 1]; }
   }
 
+  // 附属条几何：像素坐标 + 可见索引范围（DOM 附属条与导出合成共用）
+  function chartGeom() {
+    const N = state.timeAxis.length;
+    if (N < 2 || !state.data) return null;
+    let x0, step;
+    try {
+      x0 = chart.convertToPixel({ xAxisIndex: 0 }, 0);
+      step = chart.convertToPixel({ xAxisIndex: 0 }, 1) - x0;
+    } catch { return null; }
+    if (!Number.isFinite(x0) || !Number.isFinite(step) || !(step > 0)) return null;
+    const [s, e] = visibleIndexRange();
+    return { x0, step, visStart: s, visEnd: e };
+  }
+
+  // 2️⃣ x 轴标签规则：08 时恒显示；其余按 hourStep 步长、锚定首个 08 时
+  function labelInterval(index) {
+    const m = state.timeMeta[index];
+    if (!m) return false;
+    if (m.hour === 8) return true;
+    if (state.hourStep === 1) return true;
+    return state.firstEightIdx >= 0 &&
+           (index - state.firstEightIdx) % state.hourStep === 0;
+  }
+  // 2️⃣ 依据缩放后的小时像素宽度，自适应非 08 时标签间隔
+  function updateTimeLabelStep() {
+    if (!state.data) return;
+    let step;
+    try {
+      step = chart.convertToPixel({ xAxisIndex: 0 }, 1)
+           - chart.convertToPixel({ xAxisIndex: 0 }, 0);
+    } catch { return; }
+    if (!Number.isFinite(step) || step <= 0) return;
+    const need = 40 / step;
+    const h = [1, 2, 3, 6, 12, 24].find(s => s >= need) || 24;
+    if (h !== state.hourStep) {
+      state.hourStep = h;
+      chart.setOption({ xAxis: { axisLabel: { interval: labelInterval } } });
+    }
+  }
+
   // ---------- 渲染总入口 ----------
   function renderAll() {
     const hasWindVar = state.activeVars.has('wind_speed') || state.activeVars.has('wind_gusts');
     $('#beaufortGroup').toggle(hasWindVar);
     $('#unitGroup').toggle(hasWindVar);
     $('#beaufortRef').toggle(hasWindVar);
+    $('#stripRainDay').toggle(state.activeVars.has('precipitation') && !!state.data);  // 3️⃣
     $('#stripCloud').toggle(state.activeStrips.has('cloud') && !!state.data);
     renderUnifiedChart();
     renderSubStrips();
+    renderDailyRain();                                                                  // 3️⃣
   }
 
-  // ---------- 统合图表（单模式 × 多要素多轴） ----------
+  // ---------- 统合图表 ----------
   function renderUnifiedChart() {
     if (!state.data) return;
     const keyLabel = MODELS[state.activeModel].label;
@@ -443,7 +474,6 @@ async function fetchInitTimes() {
     }
     if (!Object.keys(dataByVar).length) { chart.clear(); return; }
 
-    // 降水 3h 聚合 + 50mm 封顶
     precipActual = [];
     if (dataByVar.precipitation) {
       const rawRain = aggregate3h(dataByVar.precipitation.rain);
@@ -453,7 +483,6 @@ async function fetchInitTimes() {
       dataByVar._snow3h = snow3h.map(v => v == null ? null : Math.min(v, RAIN_CAP));
     }
 
-    // 各轴值域
     const statsOf = arrays => {
       const all = arrays.filter(Boolean).flatMap(a => a.filter(Number.isFinite));
       return all.length ? { min: Math.min(...all), max: Math.max(...all) } : null;
@@ -474,7 +503,6 @@ async function fetchInitTimes() {
       rain: { min: 0, max: RAIN_CAP },
     };
 
-    // 动态 Y 轴：按侧分组后依序分配 offset，隐藏某轴时其余轴自动前移补位
     const axesNeeded = [];
     for (const v of state.activeVars) {
       const k = UNIFIED_DEFS[v].axisKey;
@@ -486,7 +514,6 @@ async function fetchInitTimes() {
     const axisIndex = {};
     const yAxis = axesNeeded.map(k => {
       const m = AXIS_META[k];
-      // 同侧内的序号：左侧第 0 根贴 grid 边缘（offset 0），第 1 根 offset 56……
       const slot = (m.side === 'left' ? leftAxes : rightAxes).indexOf(k);
       axisIndex[k] = axesNeeded.indexOf(k);
       return {
@@ -499,17 +526,14 @@ async function fetchInitTimes() {
         nameTextStyle: mobile ? {} : { align: m.side === 'left' ? 'right' : 'left' },
       };
     });
-    // 边距同步动态化：右侧/左侧各需要多少像素由该侧轴数决定
     const gridRight = mobile ? 8 : 50 + Math.max(0, rightAxes.length - 1) * AXIS_SLOT_W;
     const gridLeft  = mobile ? 8 : 50 + Math.max(0, leftAxes.length - 1) * AXIS_SLOT_W;
 
-    // series
     const series = [];
     const seriesAxis = {};
     for (const v of state.activeVars) {
       const def = UNIFIED_DEFS[v];
       seriesAxis[def.label] = def.axisKey;
-
       if (v === 'precipitation') {
         series.push({
           id: 'rainbar', name: def.label, type: 'bar', stack: 'rain',
@@ -540,7 +564,6 @@ async function fetchInitTimes() {
       }
     }
 
-    // 风级色带（风速/阵风共用，取两者最大值定色带范围）
     if ((state.activeVars.has('wind_speed') || state.activeVars.has('wind_gusts')) && state.showBands) {
       const windSeries = series.filter(s => seriesAxis[s.name] === 'wind');
       if (windSeries.length) {
@@ -553,7 +576,6 @@ async function fetchInitTimes() {
       }
     }
 
-    // 图例（禁用点击切换；移动端独占一行）
     const legendConf = {
       selectedMode: false,
       type: mobile ? 'scroll' : 'plain',
@@ -584,8 +606,21 @@ async function fetchInitTimes() {
       },
       legend: legendConf,
       grid: { left: gridLeft, right: gridRight, top: mobile ? 64 : 56, bottom: mobile ? 28 : 60 },
-      xAxis: { type: 'category', data: state.timeAxis,
-        axisLabel: { hideOverlap: true, fontSize: mobile ? 10 : 12 } },
+      // 2️⃣ 时间轴：每日 08 时锚定加粗，其余时次按 hourStep 自适应
+      xAxis: {
+        type: 'category', data: state.timeAxis,
+        axisLabel: {
+          interval: labelInterval,
+          hideOverlap: true,
+          fontSize: mobile ? 10 : 12,
+          formatter: (value, index) => {
+            const m = state.timeMeta[index];
+            if (m && m.hour === 8) return `{day|${m.md} 08时}`;
+            return value.replace(/^.*\s/, '');
+          },
+          rich: { day: { fontWeight: 'bold', fontSize: mobile ? 11 : 13, color: '#1a1a1a' } },
+        },
+      },
       yAxis,
       dataZoom: mobile ? [] : [
         { type: 'inside', filterMode: 'none' },
@@ -595,6 +630,7 @@ async function fetchInitTimes() {
     }, { notMerge: true });
 
     layoutBars();
+    updateTimeLabelStep();
   }
 
   function layoutBars() {
@@ -620,9 +656,10 @@ async function fetchInitTimes() {
   function multiTooltip(params, seriesAxis) {
     const i = params[0].dataIndex;
     const code = field('weather_code')?.[i];
-    const w = (code != null && WMO[code]) ? WMO[code] : null;
+    const w = (code != null) ? WMO[code] : null;
     let html = `<b>${state.fullTime[i]}</b>（北京时间 · ${MODELS[state.activeModel].label}）`;
-    if (w) html += `<br/>${w[1]} ${w[0]}`;
+    // 1️⃣ SVG 天气图标（缺文件时 onerror 自动隐藏，仅剩文字）
+    if (w) html += `<br/><img class="wmo-icon" src="${wmoIcon(code)}" width="18" height="18" alt="${w}" onerror="this.style.display='none'"> ${w}`;
     html += '<br/>';
     params.forEach(p => {
       if (p.value == null || p.seriesName === '降雪') return;
@@ -644,25 +681,157 @@ async function fetchInitTimes() {
     return html;
   }
 
+  // ---------- 云量条 ----------
   function renderSubStrips() {
     const $cells = $('#cloudCells').empty();
     if (!state.activeStrips.has('cloud') || !state.data) return;
-    const N = state.timeAxis.length;
-    if (N < 2) return;
-    let x0, step;
-    try {
-      x0 = chart.convertToPixel({ xAxisIndex: 0 }, 0);
-      step = chart.convertToPixel({ xAxisIndex: 0 }, 1) - x0;
-    } catch { return; }
-    if (!Number.isFinite(x0) || !Number.isFinite(step) || !(step > 0)) return;
-    const [visStart, visEnd] = visibleIndexRange();
+    const geo = chartGeom();
+    if (!geo) return;
     const cc = field('cloud_cover');
-    const w = Math.max(2, step - 1);
-    for (let i = visStart; i <= visEnd; i++) {
+    const w = Math.max(2, geo.step - 1);
+    for (let i = geo.visStart; i <= geo.visEnd; i++) {
       const pct = cc?.[i] ?? 0;
-      const left = x0 + i * step - w / 2;
+      const left = geo.x0 + i * geo.step - w / 2;
       $cells.append(`<div class="cloud-block" style="left:${left}px;width:${w}px;
         background:${cloudColor(pct)}" title="${state.fullTime[i]} 云量 ${Math.round(pct)}%"></div>`);
+    }
+  }
+
+  // ---------- 3️⃣ 每日降水：08 时 → 次日 08 时求和（首日自起点累加） ----------
+  function dailyRainWindows() {
+    const ser = getSeries('precipitation');
+    if (!ser) return [];
+    const N = state.timeAxis.length;
+    const hourly = ser.rain.map((v, i) => (v || 0) + (ser.snow?.[i] || 0));
+    const windows = [];
+    let start = 0;
+    for (let i = 0; i < N; i++) {
+      if (state.timeMeta[i].hour === 8) {
+        if (i > start) { windows.push([start, i - 1]); start = i; }
+        else start = i;
+      }
+    }
+    windows.push([start, N - 1]);
+    return windows.map(([s, e]) => {
+      let sum = 0;
+      for (let i = s; i <= e; i++) sum += hourly[i] || 0;
+      const m = state.timeMeta[s];
+      return { s, e, sum: +sum.toFixed(1), md: m.md, partial: m.hour !== 8 };
+    });
+  }
+
+  function renderDailyRain() {
+    const $cells = $('#rainDayCells').empty();
+    if (!state.activeVars.has('precipitation') || !state.data) return;
+    const geo = chartGeom();
+    if (!geo) return;
+    dailyRainWindows().forEach(wd => {
+      if (wd.e < geo.visStart || wd.s > geo.visEnd) return;
+      const tip = `${wd.md}${wd.partial ? '（自当前时刻）' : ' 08时'} 至次日 08时 降水量：${wd.sum.toFixed(1)} mm`;
+      $cells.append(`<div class="rainday-block${wd.sum > 0 ? ' wet' : ''}"
+        style="left:${geo.x0 + wd.s * geo.step}px;width:${(wd.e - wd.s + 1) * geo.step - 1}px" title="${tip}">
+        <span>${wd.md}</span><b>${wd.sum.toFixed(1)}mm</b></div>`);
+    });
+  }
+
+  // ---------- 4️⃣ 图片导出（方案A：图表 canvas + 手工重绘附属条合成） ----------
+  function drawRainStrip(ctx, yTop, scale, geo) {
+    const h = STRIP_RAIN_H * scale;
+    ctx.fillStyle = 'rgba(255,255,255,.85)';
+    ctx.fillRect(8 * scale, yTop + (h - 14 * scale) / 2, 64 * scale, 14 * scale);
+    ctx.fillStyle = 'rgba(0,0,0,.5)';
+    ctx.font = `${11 * scale}px sans-serif`;
+    ctx.fillText('🌧 日降水', 13 * scale, yTop + h / 2 + 4 * scale);
+    dailyRainWindows().forEach(wd => {
+      if (wd.e < geo.visStart || wd.s > geo.visEnd) return;
+      const x = (geo.x0 + wd.s * geo.step) * scale;
+      const wpx = ((wd.e - wd.s + 1) * geo.step - 1) * scale;
+      ctx.fillStyle = wd.sum > 0 ? 'rgba(0,120,215,.18)' : 'rgba(160,196,235,.12)';
+      ctx.fillRect(x, yTop, wpx, h);
+      ctx.strokeStyle = 'rgba(0,0,0,.15)';
+      ctx.strokeRect(x + .5, yTop + .5, wpx - 1, h - 1);
+      ctx.fillStyle = wd.sum > 0 ? '#1565a8' : '#6b8ba4';
+      ctx.font = `${10 * scale}px sans-serif`;
+      const val = `${wd.sum.toFixed(1)}mm`;
+      if (wpx > 90 * scale) {
+        ctx.fillText(wd.md, x + 5 * scale, yTop + h / 2 + 4 * scale);
+        ctx.fillText(val, x + wpx - 5 * scale - ctx.measureText(val).width, yTop + h / 2 + 4 * scale);
+      } else if (wpx > 30 * scale) {
+        ctx.fillText(val, x + 3 * scale, yTop + h / 2 + 4 * scale);
+      }
+    });
+    return h + STRIP_GAP * scale;
+  }
+
+  function drawCloudStrip(ctx, yTop, scale, geo) {
+    const h = STRIP_CLOUD_H * scale;
+    ctx.fillStyle = 'rgba(255,255,255,.85)';
+    ctx.fillRect(8 * scale, yTop + (h - 14 * scale) / 2, 58 * scale, 14 * scale);
+    ctx.fillStyle = 'rgba(0,0,0,.5)';
+    ctx.font = `${11 * scale}px sans-serif`;
+    ctx.fillText('☁ 云量', 13 * scale, yTop + h / 2 + 4 * scale);
+    const cc = field('cloud_cover');
+    const w = Math.max(2, geo.step - 1) * scale;
+    const bh = 18 * scale;
+    for (let i = geo.visStart; i <= geo.visEnd; i++) {
+      const x = (geo.x0 + i * geo.step) * scale - w / 2;
+      ctx.fillStyle = cloudColor(cc?.[i] ?? 0);
+      ctx.fillRect(x, yTop + (h - bh) / 2, w, bh);
+    }
+    return h + STRIP_GAP * scale;
+  }
+
+  function exportChart() {
+    if (!state.data) { setStatus('⏳ 数据尚未加载，无法导出', true); return; }
+    setStatus('⏳ 正在生成图片…');
+    try {
+      const url = chart.getDataURL({ pixelRatio: 2, type: 'png', backgroundColor: '#fff' });
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const scale = img.width / chart.getWidth();
+          const geo = chartGeom();
+          const showRain = state.activeVars.has('precipitation');
+          const showCloud = state.activeStrips.has('cloud');
+          const stripsH = (showRain ? STRIP_RAIN_H + STRIP_GAP : 0)
+                        + (showCloud ? STRIP_CLOUD_H + STRIP_GAP : 0);
+          const footerH = 26;
+          const canvas = document.createElement('canvas');
+          canvas.width = img.width;
+          canvas.height = img.height + Math.round(stripsH * scale) + Math.round(footerH * scale);
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0);
+          let y = img.height;
+          if (geo) {
+            if (showRain)  y += drawRainStrip(ctx, y, scale, geo);
+            if (showCloud) y += drawCloudStrip(ctx, y, scale, geo);
+          }
+          // 页脚：生成时间 · 模式起报 · 数据来源（图片流出后仍可溯源）
+          const init = state.initTimes[state.activeModel];
+          const foot = `${MODELS[state.activeModel].label} 模式预报 · ${state.loc.name}` +
+            ` · 起报 ${init ? (init.estimated ? '≈' : '') + init.bjt : '—'}` +
+            ` · 生成于 ${nowBJT()}（北京时） · 数据：Open-Meteo · 气象深高`;
+          ctx.fillStyle = 'rgba(0,0,0,.45)';
+          ctx.font = `${11 * scale}px sans-serif`;
+          ctx.fillText(foot, 8 * scale, y + 16 * scale);
+          // 触发下载
+          const a = document.createElement('a');
+          a.download = `models_${MODELS[state.activeModel].label}_${state.loc.name}_${Date.now()}.png`;
+          a.href = canvas.toDataURL('image/png');
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setStatus('');
+        } catch (e) {
+          setStatus('❌ 图片合成失败：' + e.message, true);
+        }
+      };
+      img.onerror = () => setStatus('❌ 图表图像读取失败', true);
+      img.src = url;
+    } catch (e) {
+      setStatus('❌ 导出失败：' + e.message, true);
     }
   }
 
@@ -677,14 +846,14 @@ async function fetchInitTimes() {
     });
   })();
 
-function updateInitTable() {
-  for (const [k, sel] of [['gfs', '#initGfs'], ['ifs', '#initIfs'], ['aifs', '#initAifs']]) {
-    const t = state.initTimes[k];
-    if (!t) { $(sel).text('—').removeAttr('title'); continue; }
-    $(sel).text((t.estimated ? '≈' : '') + t.bjt)
-          .attr('title', `起报 ${t.utc}（UTC）${t.estimated ? '，按发布计划估算' : ''}`);
+  function updateInitTable() {
+    for (const [k, sel] of [['gfs', '#initGfs'], ['ifs', '#initIfs'], ['aifs', '#initAifs']]) {
+      const t = state.initTimes[k];
+      if (!t) { $(sel).text('—').removeAttr('title'); continue; }
+      $(sel).text((t.estimated ? '≈' : '') + t.bjt)
+            .attr('title', `起报 ${t.utc}（UTC）${t.estimated ? '，按发布计划估算' : ''}`);
+    }
   }
-}
 
   function tickCountdown() {
     if (!state.fetchedAt) return;
@@ -698,7 +867,7 @@ function updateInitTable() {
     $('#modeSelect .mode-btn').removeClass('active');
     $(this).addClass('active');
     state.activeModel = $(this).data('model');
-    updateVarAvailability();   // 切模式时刷新开关可用性
+    updateVarAvailability();
     renderAll();
   });
 
@@ -720,17 +889,15 @@ function updateInitTable() {
     fetchData();
   });
 
+  $('#locSearchBtn').on('click', searchLocation);
+  $('#locResetBtn').on('click', resetLocation);
+  $('#locInput').on('keydown', e => { if (e.key === 'Enter') searchLocation(); });
+  $(document).on('click', e => { if (!$(e.target).closest('#locBar').length) $('#locResults').hide(); });
 
-$('#locSearchBtn').on('click', searchLocation);
-$('#locResetBtn').on('click', resetLocation);
-$('#locInput').on('keydown', e => { if (e.key === 'Enter') searchLocation(); });
-$(document).on('click', e => { if (!$(e.target).closest('#locBar').length) $('#locResults').hide(); });
-
-// 初始化：恢复上次选择，否则用默认
-try { state.loc = JSON.parse(localStorage.getItem('wx_loc')) || null; } catch {}
-if (!state.loc) state.loc = { ...DEFAULT_LOC };
-$('#locCur').text('📍 ' + state.loc.name + (state.loc === DEFAULT_LOC || state.loc.name === DEFAULT_LOC.name ? '（默认）' : ''));
-
+  // 初始化：恢复上次选择，否则用默认
+  try { state.loc = JSON.parse(localStorage.getItem('wx_loc')) || null; } catch {}
+  if (!state.loc) state.loc = { ...DEFAULT_LOC };
+  $('#locCur').text('📍 ' + state.loc.name + (state.loc.name === DEFAULT_LOC.name ? '（默认）' : ''));
 
   $('#unitSel').on('change', function () {
     state.windUnit = $(this).val();
@@ -743,6 +910,7 @@ $('#locCur').text('📍 ' + state.loc.name + (state.loc === DEFAULT_LOC || state
   });
 
   $('#refreshBtn').on('click', () => fetchData());
+  $('#exportBtn').on('click', exportChart);   // 4️⃣
 
   fetchData();
 

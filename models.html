@@ -1,141 +1,137 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>模式预报定点查询（AIFS/EC/GFS） - 深圳市高级中学气象社</title>
-  <meta name="description" content="“气象深高”网站是深圳市高级中学气象社制作的在线天气信息融合平台，在“模式预报定点查询”页面中，可以查看 GFS、ECMWF IFS、AIFS 三大模式对全国各地的各要素预报结果。">
-  <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="style_10d.css">
-  <link rel="stylesheet" href="models.css">
-
-  <script defer src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
-  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
-  <script defer src="beaufort.js"></script>
-  <script defer src="script_models.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>模式预报定点查询（AIFS/EC/GFS） - 深圳市高级中学气象社</title>
+<meta name="description" content="“气象深高”网站是深圳市高级中学气象社制作的在线天气信息融合平台，在“模式预报定点查询”页面中，可以查看 GFS、ECMWF IFS、AIFS 三大模式对全国各地的各要素预报结果。">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style_10d.css">
+<link rel="stylesheet" href="models.css">
+<script defer src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
+<script defer src="beaufort.js"></script>
+<script defer src="script_models.js"></script>
 </head>
 <body>
-  <h1 style="display: none;">“气象深高”网站是深圳市高级中学气象社制作的在线天气信息融合平台，在“模式预报定点查询”页面中，可以查看 GFS、ECMWF IFS、AIFS 三大模式对全国各地的各要素预报结果。</h1>
-  <nav class="top-nav">
-    <div class="nav-left">
-      <img src="https://cdn.jsdelivr.net/gh/FireflyBush/MeteoClubOnlineWebsite@2026.1115a/data/icons/logo.png" alt="Logo" class="nav-logo">
-      <span class="nav-title">气象深高</span>
+<h1 style="display: none;">“气象深高”网站是深圳市高级中学气象社制作的在线天气信息融合平台，在“模式预报定点查询”页面中，可以查看 GFS、ECMWF IFS、AIFS 三大模式对全国各地的各要素预报结果。</h1>
+<nav class="top-nav">
+  <div class="nav-left">
+    <img src="https://cdn.jsdelivr.net/gh/FireflyBush/MeteoClubOnlineWebsite@2026.1115a/data/icons/logo.png" alt="Logo" class="nav-logo">
+    <span class="nav-title">气象深高</span>
+  </div>
+  <div class="nav-right">
+    <a href="/index.html" class="nav-link" title="返回主页">
+      <img src="https://cdn.jsdelivr.net/gh/FireflyBush/MeteoClubOnlineWebsite@2026.1115a/data/icons/home.svg" alt="主页" class="nav-icon">
+    </a>
+  </div>
+</nav>
+<main class="models-container">
+  <section class="page-header">
+    <h2 class="section-title">模式预报查询</h2>
+    <p class="sub">查询GFS、ECMWF IFS和ECMWF AIFS（AI 模式）等全球天气模式对未来若干天天气的计算结果。</p>
+  </section>
+  <section class="card control-card">
+    <div class="control-row">
+      <div class="ctrl-group">
+        <span class="ctrl-label">预报模式</span>
+        <div class="mode-select" id="modeSelect">
+          <button class="mode-btn" data-model="gfs">GFS</button>
+          <button class="mode-btn" data-model="ifs">IFS</button>
+          <button class="mode-btn active" data-model="aifs">AIFS</button>
+        </div>
+      </div>
+      <div class="ctrl-group">
+        <span class="ctrl-label">时效</span>
+        <select id="daysSel">
+          <option value="3">3 天</option>
+          <option value="7" selected>7 天</option>
+          <option value="10">10 天</option>
+          <option value="14">14 天</option>
+        </select>
+      </div>
+      <div class="ctrl-group" id="unitGroup" hidden>
+        <span class="ctrl-label">风速单位</span>
+        <select id="unitSel">
+          <option value="kmh" selected>km/h</option>
+          <option value="ms">m/s</option>
+          <option value="kn">kn</option>
+        </select>
+      </div>
+      <div class="ctrl-group" id="beaufortGroup" hidden>
+        <label class="model-switch"><input type="checkbox" id="chkBands"><span>风级色带</span></label>
+      </div>
+      <button id="exportBtn" class="read-more-btn" style="height: 28px;" title="导出当前图表为图片">📷 导出</button>
+      <button id="refreshBtn" class="refresh-btn" title="手动刷新">🔄</button>
     </div>
-    <div class="nav-right">
-      <a href="/index.html" class="nav-link" title="返回主页">
-        <img src="https://cdn.jsdelivr.net/gh/FireflyBush/MeteoClubOnlineWebsite@2026.1115a/data/icons/home.svg" alt="主页" class="nav-icon">
-      </a>
+    <div class="control-row">
+      <div id="locBar">
+        <input id="locInput" placeholder="地名，如：岳阳/浦东/栖霞街道" autocomplete="off" />
+        <button id="locSearchBtn" class="read-more-btn" style="height: 28px;">搜索</button>
+        <button id="locResetBtn" class="read-more-btn" title="恢复默认位置" style="height: 28px;">默认</button>
+        <span id="locCur">📍 加载中…</span>
+        <div id="locResults"></div>
+      </div>
     </div>
-  </nav>
-
-  <main class="models-container">
-    <section class="page-header">
-      <h2 class="section-title">模式预报查询</h2>
-      <p class="sub">查询GFS、ECMWF IFS和ECMWF AIFS（AI 模式）等全球天气模式对未来若干天天气的计算结果。</p>
-    </section>
-
-    <section class="card control-card">
-      <div class="control-row">
-        <div class="ctrl-group">
-          <span class="ctrl-label">预报模式</span>
-          <div class="mode-select" id="modeSelect">
-            <button class="mode-btn" data-model="gfs">GFS</button>
-            <button class="mode-btn" data-model="ifs">IFS</button>
-            <button class="mode-btn active" data-model="aifs">AIFS</button>
-          </div>
-        </div>
-        <div class="ctrl-group">
-          <span class="ctrl-label">时效</span>
-          <select id="daysSel">
-            <option value="3">3 天</option>
-            <option value="7" selected>7 天</option>
-            <option value="10">10 天</option>
-            <option value="14">14 天</option>
-          </select>
-        </div>
-
-        <div class="ctrl-group" id="unitGroup" hidden>
-          <span class="ctrl-label">风速单位</span>
-          <select id="unitSel">
-            <option value="kmh" selected>km/h</option>
-            <option value="ms">m/s</option>
-            <option value="kn">kn</option>
-          </select>
-        </div>
-        <div class="ctrl-group" id="beaufortGroup" hidden>
-          <label class="model-switch"><input type="checkbox" id="chkBands"><span>风级色带</span></label>
-        </div>
-        <button id="refreshBtn" class="refresh-btn" title="手动刷新">🔄</button>
-      </div>
-	  <div class="control-row">
-	  		<div id="locBar">
-  <input id="locInput" placeholder="地名，如：岳阳/浦东/栖霞街道"
-         autocomplete="off" />
-  <button id="locSearchBtn" class="read-more-btn" style="height: 28px;">搜索</button>
-  <button id="locResetBtn" class="read-more-btn" title="恢复默认位置" style="height: 28px;">默认</button>
-  <span id="locCur">📍 加载中…</span>
-  <div id="locResults"></div>
-</div>
-</div>
-      <div class="control-row">
-        <div class="ctrl-group">
-          <span class="ctrl-label">图表要素</span>
-          <div class="var-toggles" id="varToggles">
-            <label><input type="checkbox" data-var="temperature" checked>🌡 气温</label>
-            <label><input type="checkbox" data-var="humidity" checked>💧 湿度</label>
-            <label><input type="checkbox" data-var="precipitation" checked>🌧 降水</label>
-            <label><input type="checkbox" data-var="wind_speed">🍃 风速</label>
-            <label><input type="checkbox" data-var="wind_gusts">💨 阵风</label>
-            <label><input type="checkbox" data-var="pressure">📊 气压</label>
-            <label><input type="checkbox" data-var="dew_point">🌡 <span class="has-tip" data-tip="露点温度：在当前天气情况下，空气中水汽冷却达到饱和、开始凝结出液态水滴时的温度。露点越高说明空气越潮湿，可用于判断闷热程度（露点≥24°C且不下雨，人感觉闷热）以及雾的形成条件。">露点</span></label>
-            <label><input type="checkbox" data-var="apparent">🥵 <span class="has-tip" data-tip="体感温度：指示综合考虑气温、湿度、风速后人体对冷热的实际感受。夏季高温高湿时体感更热，冬季室外有大风时体感更冷。">体感</span></label>
-          </div>
-        </div>
-        <div class="ctrl-group">
-          <span class="ctrl-label">附属条</span>
-          <div class="strip-toggles" id="stripToggles">
-            <label><input type="checkbox" data-strip="cloud" checked>☁ 云量</label>
-          </div>
+    <div class="control-row">
+      <div class="ctrl-group">
+        <span class="ctrl-label">图表要素</span>
+        <div class="var-toggles" id="varToggles">
+          <label><input type="checkbox" data-var="temperature" checked>🌡 气温</label>
+          <label><input type="checkbox" data-var="humidity" checked>💧 湿度</label>
+          <label><input type="checkbox" data-var="precipitation" checked>🌧 降水</label>
+          <label><input type="checkbox" data-var="wind_speed">🍃 风速</label>
+          <label><input type="checkbox" data-var="wind_gusts">💨 阵风</label>
+          <label><input type="checkbox" data-var="pressure">📊 气压</label>
+          <label><input type="checkbox" data-var="dew_point">🌡 <span class="has-tip" data-tip="露点温度：在当前天气情况下，空气中水汽冷却达到饱和、开始凝结出液态水滴时的温度。露点越高说明空气越潮湿，可用于判断闷热程度（露点≥24°C且不下雨，人感觉闷热）以及雾的形成条件。">露点</span></label>
+          <label><input type="checkbox" data-var="apparent">🥵 <span class="has-tip" data-tip="体感温度：指示综合考虑气温、湿度、风速后人体对冷热的实际感受。夏季高温高湿时体感更热，冬季室外有大风时体感更冷。">体感</span></label>
         </div>
       </div>
-      <div class="cache-note">鼠标悬停/触屏点击图表特定时次，可查看该时次天气详情</div>
-    </section>
-
-    <div id="statusBanner" class="status-banner" hidden></div>
-
-    <section class="card chart-card">
-      <!-- 滚动容器：桌面端无效果，移动端（≤1000px）固定宽 + 横向滚动 -->
-      <div class="chart-scroll">
-        <div id="mainChart" class="main-chart"></div>
-        <div class="sub-strip" id="stripCloud">
-          <span class="strip-label">☁ 云量</span>
-          <div class="strip-cells" id="cloudCells"></div>
+      <div class="ctrl-group">
+        <span class="ctrl-label">附属条</span>
+        <div class="strip-toggles" id="stripToggles">
+          <label><input type="checkbox" data-strip="cloud" checked>☁ 云量</label>
         </div>
       </div>
-
-      <details class="beaufort-ref" id="beaufortRef" hidden>
-        <summary>🍃 蒲福风级对照表（GB/T 28591-2012，0–17级）</summary>
-        <div class="beaufort-grid" id="beaufortGrid"></div>
-        <p class="beaufort-note">注：12 级以上为台风延伸等级；风速指平地上离地 10 米处数值。</p>
-      </details>
-    </section>
-
-    <section class="info-row">
-      <div class="card info-card">
-        <h3>模式信息</h3>
-        <table class="model-info-table">
-          <tr><th>模式</th><th>分辨率</th><th>起报时间</th></tr>
-          <tr><td>🇺🇸GFS</td><td>~13 km</td><td id="initGfs">—</td>
-          <tr><td>🇪🇺ECMWF IFS</td><td>~9 km</td><td id="initIfs">—</td>
-          <tr><td>🤖ECMWF AIFS</td><td>~25 km</td><td id="initAifs">—</td>
-        </table>
-        <p class="init-note">* 起报时间已转换为北京时间。</p>
+    </div>
+    <div class="cache-note">鼠标悬停/触屏点击图表特定时次，可查看该时次天气详情</div>
+  </section>
+  <div id="statusBanner" class="status-banner" hidden></div>
+  <section class="card chart-card">
+    <!-- 滚动容器：桌面端无效果，移动端（≤1000px）固定宽 + 横向滚动 -->
+    <div class="chart-scroll">
+      <div id="mainChart" class="main-chart"></div>
+      <div class="sub-strip" id="stripRainDay" style="display:none">
+        <span class="strip-label">🌧 日降水</span>
+        <div class="strip-cells" id="rainDayCells"></div>
       </div>
-      <div class="card disclaimer-card">
-        <h3>使用说明</h3>
-        <p>我国《气象法》第二十二条规定，公众气象预报和灾害性天气警报实行统一发布制度。数值模式数据来自 <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>（基于 ECMWF / NOAA 公开数据），仅代表模式模拟结果，<strong>不代表官方预报</strong>。天气预报、预警请以当地气象部门发布的为准。</p>
+      <div class="sub-strip" id="stripCloud">
+        <span class="strip-label">☁ 云量</span>
+        <div class="strip-cells" id="cloudCells"></div>
       </div>
-    </section>
-  </main>
+    </div>
+    <details class="beaufort-ref" id="beaufortRef" hidden>
+      <summary>🍃 蒲福风级对照表（GB/T 28591-2012，0–17级）</summary>
+      <div class="beaufort-grid" id="beaufortGrid"></div>
+      <p class="beaufort-note">注：12 级以上为台风延伸等级；风速指平地上离地 10 米处数值。</p>
+    </details>
+  </section>
+  <section class="info-row">
+    <div class="card info-card">
+      <h3>模式信息</h3>
+      <table class="model-info-table">
+        <tr><th>模式</th><th>分辨率</th><th>起报时间</th></tr>
+        <tr><td>🇺🇸GFS</td><td>~13 km</td><td id="initGfs">—</td>
+        <tr><td>🇪🇺ECMWF IFS</td><td>~9 km</td><td id="initIfs">—</td>
+        <tr><td>🤖ECMWF AIFS</td><td>~25 km</td><td id="initAifs">—</td>
+      </table>
+      <p class="init-note">* 起报时间已转换为北京时间。</p>
+    </div>
+    <div class="card disclaimer-card">
+      <h3>使用说明</h3>
+      <p>我国《气象法》第二十二条规定，公众气象预报和灾害性天气警报实行统一发布制度。数值模式数据来自 <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>（基于 ECMWF / NOAA 公开数据），仅代表模式模拟结果，<strong>不代表官方预报</strong>。天气预报、预警请以当地气象部门发布的为准。</p>
+    </div>
+  </section>
+</main>
 </body>
 </html>
