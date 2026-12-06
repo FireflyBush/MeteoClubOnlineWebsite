@@ -801,11 +801,11 @@ $(function () {
     });
   }
 
-  // ---------- 导出图气温标注点：定时次（3/7天→每3h；10/14天→每6h） ----------
+  // ---------- 导出图气温标注点：定时次（3/7天→每4h；10/14天→每6h） ----------
   function tempLabelPoints() {
     const T = field('temperature_2m');
     if (!T) return [];
-    const every = state.days <= 7 ? 3 : 6;
+    const every = state.days <= 7 ? 4 : 6;
     const out = [];
     for (let i = 0; i < T.length; i++) {
       const v = T[i];
@@ -814,6 +814,7 @@ $(function () {
     }
     return out;
   }
+
 
   // ---------- logo 预载（走 CDN，jsdelivr 带 CORS 头，可安全绘入 canvas） ----------
   function loadLogo() {
