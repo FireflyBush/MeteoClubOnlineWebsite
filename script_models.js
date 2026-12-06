@@ -91,7 +91,7 @@ $(function () {
   // ---------- 状态 ----------
   const state = {
     activeModel: 'aifs',
-    activeVars: new Set(['temperature', 'humidity', 'precipitation']),
+    activeVars: new Set(['temperature', 'humidity', 'precipitation', 'pressure', 'dew_point']),
     activeStrips: new Set(['cloud']),
     days: 7,
     windUnit: 'kmh',
