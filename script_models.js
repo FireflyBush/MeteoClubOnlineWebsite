@@ -184,19 +184,53 @@ $(function () {
   }
 
   // ---------- 位置搜索：Nominatim 主源 + Open-Meteo Geocoding 降级 ----------
+  const GEO_URL = q =>
+    PROXY + encodeURIComponent(
+      `https://nominatim.openstreetmap.org/search?format=jsonv2` +
+      `&q=${encodeURIComponent(q)}` +
+      `&countrycodes=cn,hk,mo,tw` +
+      `&limit=20&accept-language=zh-CN&addressdetails=1`);
   const GEO_FALLBACK_URL = q =>
     PROXY + encodeURIComponent(
       `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}` +
       `&count=10&language=zh&format=json`);
+
+  const REGION_OK = new Set(['CN', 'HK', 'MO', 'TW']);
+  const LOC_OSM_VALUE_OK = new Set([
+    'city', 'county', 'district', 'municipality',
+    'town', 'township', 'suburb', 'borough', 'quarter',
+  ]);
+  const LOC_OSM_VALUE_BLOCK = new Set([
+    'village', 'hamlet', 'neighbourhood', 'isolated_dwelling', 'farm', 'locality',
+  ]);
+
+  function locLabel(r) {
+    const parts = [r.county || r.city || r.district, r.state]
+      .filter((v, i, a) => v && a.indexOf(v) === i);
+    return parts.length ? `${r.name}（${parts.join('·')}）` : r.name;
+  }
+
+  // Nominatim 适配：区县及以上行政区多归类为 boundary/administrative，需放行
+  function isAcceptable(r) {
+    const cc = (r.countrycode || '').toUpperCase();
+    if (cc && !REGION_OK.has(cc)) return false;
+    if (r.osm_key === 'boundary') return r.osm_value === 'administrative';
+    if (r.osm_key !== 'place') return false;
+    if (LOC_OSM_VALUE_BLOCK.has(r.osm_value)) return false;
+    return LOC_OSM_VALUE_OK.has(r.osm_value);
+  }
 
   let geoBusy = false, geoLastAt = 0;
 
   function parseNominatim(j) {
     return (Array.isArray(j) ? j : []).map(r => ({
       name: r.name || (r.display_name || '').split(',')[0],
-      latitude: parseFloat(r.lat), longitude: parseFloat(r.lon),
-      osm_key: r.category, osm_value: r.type,
-      state: r.address?.state || '', county: r.address?.county || '',
+      latitude: parseFloat(r.lat),
+      longitude: parseFloat(r.lon),
+      osm_key: r.category,
+      osm_value: r.type,
+      state: r.address?.state || '',
+      county: r.address?.county || '',
       city: r.address?.city || r.address?.municipality || '',
       district: r.address?.district || r.address?.city_district || '',
       countrycode: (r.address?.country_code || '').toUpperCase(),
@@ -219,12 +253,10 @@ $(function () {
     const $btn = $('#locSearchBtn').prop('disabled', true);
     const $box = $('#locResults').empty()
       .html('<div class="loc-empty">🔍 正在查询…</div>').show();
-
     geoBusy = true;
     const wait = Math.max(0, 1100 - (Date.now() - geoLastAt));
     if (wait) await new Promise(r => setTimeout(r, wait));   // 客户端最小间隔
     geoLastAt = Date.now();
-
     try {
       let hits = [];
       let res = await fetch(GEO_URL(q));
@@ -251,15 +283,15 @@ $(function () {
           .on('click', () => applyLocation(r))
           .appendTo($box);
       });
-    } catch {
+    } catch (e) {
+      console.error('位置搜索失败：', e);      // ← 调试用：出问题时控制台可见真实原因
       $box.html('<div class="loc-empty">查询失败，请稍后重试</div>');
     } finally {
       geoBusy = false;
       $btn.prop('disabled', false);
     }
   }
-  
- 
+
   function applyLocation(r) {
     $('#locResults').hide();
     state.loc = { name: locLabel(r), lat: r.latitude, lon: r.longitude };
@@ -273,6 +305,7 @@ $(function () {
     $('#locCur').text('📍 ' + DEFAULT_LOC.name + '（默认）');
     fetchData();
   }
+
 
   // ---------- 字段访问 ----------
   function field(base) {
