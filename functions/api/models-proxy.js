@@ -58,7 +58,7 @@ export async function onRequest(context) {
       headers: {
         // Nominatim 使用政策：必须提供可识别应用的 UA（含站点与联系方式），
         // 否则可能被按匿名流量限流/封禁。上线前替换为真实联系邮箱。
-        'User-Agent': 'SMC-Club-WeatherStack/1.0 (https://smc-club.pages.dev; contact: your-email@example.com)',
+        'User-Agent': 'MeteoSZSHS (https://smc-club.pages.dev; contact: zhangheyu2019@qq.com)',
         'Accept-Language': 'zh-CN',
       },
     });
