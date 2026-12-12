@@ -21,7 +21,7 @@ $(function () {
   const PROXY_TTL_MS = 10 * 60 * 1000;
   const MOBILE_BP = '(max-width: 1000px)';
   // ---------- 位置 ----------
-  const DEFAULT_LOC = { name: '深高中心校区', lat: 22.552188, lon: 114.025106 };
+  const DEFAULT_LOC = { name: '深圳市高级中学中心校区', lat: 22.552188, lon: 114.025106 };
 	
   // ---------- 位置搜索：乡镇/街道级 → 坐标（Nominatim / OSM 数据源，走代理） ----------
   const GEO_URL = q =>
@@ -30,11 +30,6 @@ $(function () {
       `&q=${encodeURIComponent(q)}` +
       `&countrycodes=cn,hk,mo,tw` +
       `&limit=20&accept-language=zh-CN&addressdetails=1`);
-
-  const GEO_FALLBACK_URL = q =>
-    PROXY + encodeURIComponent(
-      `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}` +
-      `&count=10&language=zh&format=json`);
 
 
   const REGION_OK = new Set(['CN', 'HK', 'MO', 'TW']);
@@ -209,52 +204,26 @@ $(function () {
   
   
   async function searchLocation() {
-  // ---------- 客户端节流 + 双源解析 ----------
-  let geoBusy = false, geoLastAt = 0;
-
-  function parseNominatim(j) {
-    return (Array.isArray(j) ? j : []).map(r => ({
-      name: r.name || (r.display_name || '').split(',')[0],
-      latitude: parseFloat(r.lat),
-      longitude: parseFloat(r.lon),
-      osm_key: r.category,
-      osm_value: r.type,
-      state: r.address?.state || '',
-      county: r.address?.county || '',
-      city: r.address?.city || r.address?.municipality || '',
-      district: r.address?.district || r.address?.city_district || '',
-      countrycode: (r.address?.country_code || '').toUpperCase(),
-    }));
-  }
-  function parseOpenMeteo(j) {
-    // 降级源：GeoNames 数据，仅覆盖城市级（无乡镇/街道），聊胜于无
-    return (j?.results || []).map(r => ({
-      name: r.name, latitude: r.latitude, longitude: r.longitude,
-      osm_key: 'place', osm_value: 'city',
-      state: r.admin1 || '', county: '', city: r.name || '',
-      countrycode: (r.country_code || '').toUpperCase(),
-    }));
-  }
-
-  async function searchLocation() {
-    if (geoBusy) return;                       // 进行中：忽略重复触发（连点/回车+点击）
     const q = $('#locInput').val().trim();
     if (!q) return;
-    const $btn = $('#locSearchBtn').prop('disabled', true);
-    const $box = $('#locResults').empty()
-      .html('<div class="loc-empty">🔍 正在查询…</div>').show();
-    geoBusy = true;
-    const wait = Math.max(0, 1100 - (Date.now() - geoLastAt));
-    if (wait) await new Promise(r => setTimeout(r, wait));   // 客户端最小间隔 1.1s
-    geoLastAt = Date.now();
+    const $box = $('#locResults').empty().show();
     try {
-      let hits = [];
-      let res = await fetch(GEO_URL(q));
-      if (res.ok) hits = parseNominatim(await res.json()).filter(isAcceptable);
-      if (!res.ok || !hits.length) {           // 主源失败/无结果 → 降级 Open-Meteo
-        res = await fetch(GEO_FALLBACK_URL(q));
-        if (res.ok) hits = parseOpenMeteo(await res.json()).filter(isAcceptable);
-      }
+      const res = await fetch(GEO_URL(q));
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const j = await res.json();
+      const hits = (Array.isArray(j) ? j : []).map(r => ({
+        name: r.name || (r.display_name || '').split(',')[0],
+        latitude: parseFloat(r.lat),
+        longitude: parseFloat(r.lon),
+        osm_key: r.category,          // 映射为原过滤逻辑使用的字段名
+        osm_value: r.type,
+        state:    r.address?.state || '',
+        county:   r.address?.county || '',
+        city:     r.address?.city || r.address?.municipality || '',
+        district: r.address?.district || r.address?.city_district || '',
+        countrycode: (r.address?.country_code || '').toUpperCase(),
+      })).filter(isAcceptable);
+      // —— 以下去重与渲染逻辑保持原样，无需改动 ——
       const seen = new Set();
       const uniq = hits.filter(r => {
         const k = locLabel(r);
@@ -266,22 +235,16 @@ $(function () {
         $box.html('<div class="loc-empty">未找到匹配的结果，试试增减行政区划名（如“鼓楼”↔️“鼓楼区”）</div>');
         return;
       }
-      $box.empty();
       uniq.slice(0, 12).forEach(r => {
         $('<div class="loc-item">').text(locLabel(r))
           .attr('title', `${r.latitude.toFixed(4)},${r.longitude.toFixed(4)}`)
           .on('click', () => applyLocation(r))
           .appendTo($box);
       });
-    } catch (e) {
-      console.error('位置搜索失败：', e);
+    } catch {
       $box.html('<div class="loc-empty">查询失败，请稍后重试</div>');
-    } finally {
-      geoBusy = false;
-      $btn.prop('disabled', false);
     }
   }
-
   
  
   function applyLocation(r) {
