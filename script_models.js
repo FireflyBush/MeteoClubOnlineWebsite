@@ -22,11 +22,16 @@ $(function () {
   const MOBILE_BP = '(max-width: 1000px)';
   // ---------- 位置 ----------
   const DEFAULT_LOC = { name: '深圳市高级中学中心校区', lat: 22.552188, lon: 114.025106 };
-
-  // ---------- 位置搜索：乡镇/街道级 → 坐标（Photon / OSM 数据源） ----------
+	
+  // ---------- 位置搜索：乡镇/街道级 → 坐标（Nominatim / OSM 数据源，走代理） ----------
   const GEO_URL = q =>
-    `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}` +
-    `&lat=${DEFAULT_LOC.lat}&lon=${DEFAULT_LOC.lon}&lang=default&limit=20`;
+    PROXY + encodeURIComponent(
+      `https://nominatim.openstreetmap.org/search?format=jsonv2` +
+      `&q=${encodeURIComponent(q)}` +
+      `&countrycodes=cn,hk,mo,tw` +
+      `&limit=20&accept-language=zh-CN&addressdetails=1`);
+
+
   const REGION_OK = new Set(['CN', 'HK', 'MO', 'TW']);
   const LOC_OSM_VALUE_OK = new Set([
     'city', 'county', 'district', 'municipality',
@@ -184,27 +189,41 @@ $(function () {
       .filter((v, i, a) => v && a.indexOf(v) === i);
     return parts.length ? `${r.name}（${parts.join('·')}）` : r.name;
   }
+  
+  
   function isAcceptable(r) {
     const cc = (r.countrycode || '').toUpperCase();
-    if (!REGION_OK.has(cc)) return false;
+    if (cc && !REGION_OK.has(cc)) return false;
+    // 区县及以上行政区：boundary/administrative
+    if (r.osm_key === 'boundary') return r.osm_value === 'administrative';
     if (r.osm_key !== 'place') return false;
     if (LOC_OSM_VALUE_BLOCK.has(r.osm_value)) return false;
     return LOC_OSM_VALUE_OK.has(r.osm_value);
   }
+
+  
+  
   async function searchLocation() {
     const q = $('#locInput').val().trim();
     if (!q) return;
     const $box = $('#locResults').empty().show();
     try {
       const res = await fetch(GEO_URL(q));
+      if (!res.ok) throw new Error('HTTP ' + res.status);
       const j = await res.json();
-      const hits = (j.features || [])
-        .map(f => ({
-          ...f.properties,
-          latitude: f.geometry.coordinates[1],
-          longitude: f.geometry.coordinates[0],
-        }))
-        .filter(isAcceptable);
+      const hits = (Array.isArray(j) ? j : []).map(r => ({
+        name: r.name || (r.display_name || '').split(',')[0],
+        latitude: parseFloat(r.lat),
+        longitude: parseFloat(r.lon),
+        osm_key: r.category,          // 映射为原过滤逻辑使用的字段名
+        osm_value: r.type,
+        state:    r.address?.state || '',
+        county:   r.address?.county || '',
+        city:     r.address?.city || r.address?.municipality || '',
+        district: r.address?.district || r.address?.city_district || '',
+        countrycode: (r.address?.country_code || '').toUpperCase(),
+      })).filter(isAcceptable);
+      // —— 以下去重与渲染逻辑保持原样，无需改动 ——
       const seen = new Set();
       const uniq = hits.filter(r => {
         const k = locLabel(r);
@@ -226,6 +245,8 @@ $(function () {
       $box.html('<div class="loc-empty">查询失败，请稍后重试</div>');
     }
   }
+  
+ 
   function applyLocation(r) {
     $('#locResults').hide();
     state.loc = { name: locLabel(r), lat: r.latitude, lon: r.longitude };

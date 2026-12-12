@@ -7,11 +7,18 @@
 //   · 旧条目由 Cache-Control: max-age=600 交给 CF 自动驱逐，全程无需 cache.delete
 //
 // 上游 URL 附加 _ts=<bucket>：对 open-meteo 是无害参数（返回数据不变），
-//   仅用于区分窗口，规避上游/中间层超出 10 分钟的隐性缓存。
-
+// 仅用于区分窗口，规避上游/中间层超出 10 分钟的隐性缓存。
+//
+// 地理编码（Nominatim）例外：
+//   · Nominatim 使用政策禁止未授权预缓存 → 不附加 _ts、不读写缓存，纯透传
+//   · 要求可识别应用的 User-Agent（含站点与联系方式）→ 独立请求头
 const ALLOWED_DOMAINS = new Set([
   'api.open-meteo.com',
-  'geocoding-api.open-meteo.com',   // 位置搜索（Geocoding API），之前 403 就差这一条
+  'geocoding-api.open-meteo.com',   // 位置搜索（Geocoding API）备用源
+  'nominatim.openstreetmap.org',    // 位置搜索（Nominatim / OSM），前端当前主源
+]);
+const GEO_HOSTS = new Set([
+  'nominatim.openstreetmap.org',
 ]);
 const ALLOWED_ORIGIN = 'https://smc-club.pages.dev';
 const TTL_MS = 10 * 60 * 1000;
@@ -19,14 +26,16 @@ const TTL_MS = 10 * 60 * 1000;
 export async function onRequest(context) {
   const { request, waitUntil } = context;
 
-  if (request.method === 'OPTIONS')
-    return new Response(null, { status: 204, headers: {
+  if (request.method === 'OPTIONS') return new Response(null, {
+    status: 204,
+    headers: {
       'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
       'Access-Control-Allow-Methods': 'GET, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type',
-    }});
-  if (request.method !== 'GET')
-    return new Response('method not allowed', { status: 405 });
+    },
+  });
+
+  if (request.method !== 'GET') return new Response('method not allowed', { status: 405 });
 
   const url = new URL(request.url);
   const targetUrl = url.searchParams.get('url');
@@ -34,7 +43,33 @@ export async function onRequest(context) {
 
   let t;
   try { t = new URL(targetUrl); } catch { return new Response('bad url', { status: 400 }); }
+
   if (!ALLOWED_DOMAINS.has(t.hostname)) return new Response('forbidden', { status: 403 });
+
+  const isGeo = GEO_HOSTS.has(t.hostname);
+  const cors = {
+    'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
+    'Content-Type': 'application/json',
+  };
+
+  // ================= 地理编码分支：纯透传，不缓存 =================
+  if (isGeo) {
+    const resp = await fetch(t.toString(), {
+      headers: {
+        // Nominatim 使用政策：必须提供可识别应用的 UA（含站点与联系方式），
+        // 否则可能被按匿名流量限流/封禁。上线前替换为真实联系邮箱。
+        'User-Agent': 'SMC-Club-WeatherStack/1.0 (https://smc-club.pages.dev; contact: your-email@example.com)',
+        'Accept-Language': 'zh-CN',
+      },
+    });
+    const body = await resp.text();
+    const h = new Headers(cors);
+    h.set('X-Cache', 'BYPASS');
+    h.set('Cache-Control', 'no-store');   // 浏览器与中间层均不缓存（合规要求）
+    return new Response(body, { status: resp.status, headers: h });
+  }
+
+  // ================= Open-Meteo 分支：原有时间桶缓存 =================
 
   // ---- 确定性时间桶：窗口内恒定，跨窗口自动轮换 ----
   const bucket = Math.floor(Date.now() / TTL_MS);
@@ -47,11 +82,6 @@ export async function onRequest(context) {
   // 注意必须包含 pathname：否则三个 meta.json（query 均为空）会撞同一个 key
   const cache = caches.default;
   const cacheKey = new Request('https://internal.cache/models' + upstream.pathname + upstream.search);
-
-  const cors = {
-    'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
-    'Content-Type': 'application/json',
-  };
 
   const cached = await cache.match(cacheKey);
   if (cached) {
