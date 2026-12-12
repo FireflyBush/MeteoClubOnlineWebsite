@@ -52,75 +52,22 @@ export async function onRequest(context) {
     'Content-Type': 'application/json',
   };
 
-  // ================= 地理编码分支：结果缓存 + 全局 1 req/s 排队 =================
+  // ================= 地理编码分支：纯透传，不缓存 =================
   if (isGeo) {
-    const cache = caches.default;
-
-    // —— 查询词归一化（"深圳  市" 与 "深圳 市" 共享缓存）——
-    const q = (t.searchParams.get('q') || '').trim().replace(/\s+/g, ' ');
-    if (!q) return new Response('missing q', { status: 400, headers: cors });
-    t.searchParams.set('q', q);
-
-    const GEO_TTL_S = 86400;   // 地名→坐标基本不变，缓存 24h（政策鼓励缓存）
-    const cacheKey = new Request('https://internal.cache/geo' + t.pathname + t.search);
-
-    const cached = await cache.match(cacheKey);
-    if (cached) {
-      const h = new Headers(cors);
-      h.set('X-Cache', 'HIT');
-      h.set('Cache-Control', 'no-store');
-      return new Response(cached.body, { status: 200, headers: h });
-    }
-
-    // —— 全局互斥：同一时刻至多一个回源请求（cache API 充当跨实例锁）——
-    // 拿不到锁时排队等待（而非立刻 429），对用户表现为"稍慢"而非"失败"
-    const lockKey = new Request('https://internal.cache/geo-lock');
-    const deadline = Date.now() + 4000;
-    let acquired = false;
-    while (Date.now() < deadline) {
-      if (!(await cache.match(lockKey))) {
-        await cache.put(lockKey, new Response('1', {
-          headers: { 'Cache-Control': 'max-age=1' },
-        }));
-        acquired = true;
-        break;
-      }
-      await new Promise(r => setTimeout(r, 200 + Math.random() * 100));
-    }
-    if (!acquired) {
-      // 排队 4s 仍未轮到（极端情况）：返回 429，前端会自动降级备用源
-      const h = new Headers(cors);
-      h.set('Retry-After', '1');
-      return new Response('{"error":"rate limited"}', { status: 429, headers: h });
-    }
-
     const resp = await fetch(t.toString(), {
       headers: {
+        // Nominatim 使用政策：必须提供可识别应用的 UA（含站点与联系方式），
+        // 否则可能被按匿名流量限流/封禁。上线前替换为真实联系邮箱。
         'User-Agent': 'MeteoSZSHS (https://smc-club.pages.dev; contact: zhangheyu2019@qq.com)',
         'Accept-Language': 'zh-CN',
       },
     });
     const body = await resp.text();
-
-    if (resp.ok) {
-      // 空结果也缓存（负缓存），避免同一个查不到的地名被反复回源
-      const ch = new Headers({
-        'Content-Type': 'application/json',
-        'Cache-Control': `public, max-age=${GEO_TTL_S}`,
-      });
-      waitUntil(cache.put(cacheKey, new Response(body, { status: 200, headers: ch })));
-    }
-
     const h = new Headers(cors);
-    h.set('X-Cache', 'MISS');
-    h.set('Cache-Control', 'no-store');
+    h.set('X-Cache', 'BYPASS');
+    h.set('Cache-Control', 'no-store');   // 浏览器与中间层均不缓存（合规要求）
     return new Response(body, { status: resp.status, headers: h });
   }
-
-  
-  
-  
-  
 
   // ================= Open-Meteo 分支：原有时间桶缓存 =================
 
