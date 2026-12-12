@@ -96,7 +96,7 @@ export async function onRequest(context) {
 
     const resp = await fetch(t.toString(), {
       headers: {
-        'User-Agent': 'SMC-Club-WeatherStack/1.0 (https://smc-club.pages.dev; contact: your-email@example.com)',
+        'User-Agent': 'MeteoSZSHS (https://smc-club.pages.dev; contact: zhangheyu2019@qq.com)',
         'Accept-Language': 'zh-CN',
       },
     });
