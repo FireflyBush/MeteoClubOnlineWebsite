@@ -2,13 +2,15 @@
  * script_models.js —— 模式预报查询页
  * 数据源：Open-Meteo /v1/forecast 单请求，一次拉取三模式全部要素
  * 页面逻辑：三选一展示单个模式；切换模式/要素纯前端重绘，不重新请求
- * 时间：API 返回 UTC，前端统一转为北京时间（UTC+8）显示
+ * 时间：API 返回 UTC，前端统一转换为北京时间（UTC+8）显示
  * 本版更新：
  * · IFS 后缀修正为 _ecmwf_ifs
  * · 时间轴三层架构：基础层 02/08/14/20 恒显；加密层按像素补 05/11/17/23
  *   乃至逐时；日期 MM/DD 挂该日 08 时下，08 时不可见则挂视野内
  *   该日首个显示时次下；缩放时动态重排
  * · 每日降水条（08→08 求和，仅左对齐数值）
+ * · 降水口径修正：总量改用 precipitation（总降水 mm 水当量，含固态），
+ *   rain 仅用于相态分色；snowfall（cm）退出一切计算
  * · 图片导出：离屏临时图表（用毕即从 DOM 移除，页面零残留）；永远全时段；
  *   标题右上；15px 页边距；右下角社团 logo；气温定时次标注
  *   （3/7 天时效每 3h，10/14 天时效每 6h）
@@ -22,7 +24,7 @@ $(function () {
   const MOBILE_BP = '(max-width: 1000px)';
 
   // ---------- 位置 ----------
-  const DEFAULT_LOC = { name: '深圳市高级中学中心校区', lat: 22.552188, lon: 114.025106 };
+  const DEFAULT_LOC = { name: '深高中心校区', lat: 22.552188, lon: 114.025106 };
 
   // ---------- 位置搜索：乡镇/街道级 → 坐标（Nominatim / OSM 数据源，走代理） ----------
   const GEO_URL = q =>
@@ -228,7 +230,6 @@ $(function () {
         countrycode: (r.address?.country_code || '').toUpperCase(),
       })).filter(isAcceptable);
 
-      // —— 以下去重与渲染逻辑保持原样，无需改动 ——
       const seen = new Set();
       const uniq = hits.filter(r => {
         const k = locLabel(r);
@@ -285,7 +286,7 @@ $(function () {
     wind_speed: 'wind_speed_10m',
     wind_gusts: 'wind_gusts_10m',
     pressure: 'pressure_msl',
-    precipitation: 'rain',
+    precipitation: 'precipitation',   // ★ 原 'rain'；可用性检查跟随总降水字段
     apparent: 'temperature_2m',
   };
 
@@ -392,12 +393,19 @@ $(function () {
       return T.map((t, i) => apparentTemperature(t, RH[i] ?? 50, (W?.[i] ?? 0) / 3.6));
     }
     if (varName === 'precipitation') {
-      const rain = field('rain'), snow = field('snowfall');
-      if (!rain && !snow) return null;
-      const n = state.timeAxis.length;
+      // ★ 降水口径修正：
+      // 总量唯一来源 = precipitation（mm 水当量，含雨+固态，与标准气象网站口径一致）
+      // rain 仅用于相态分色（液态部分），不决定总量
+      // snowfall（单位 cm，雪深类量）退出一切计算，避免 cm/mm 混加
+      const total = field('precipitation');
+      if (!total) return null;
+      const rain = field('rain');   // 液态部分，仅用于分色
       return {
-        rain: rain || new Array(n).fill(0),
-        snow: snow || new Array(n).fill(0),
+        // rain + snow ≡ precipitation，总量守恒
+        rain: total.map((v, i) => v == null ? null
+          : Math.max(0, Math.min(rain?.[i] ?? 0, v))),
+        snow: total.map((v, i) => v == null ? 0
+          : Math.max(0, v - Math.min(rain?.[i] ?? 0, v))),
       };
     }
     return field(VAR_BASE[varName]);
