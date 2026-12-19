@@ -45,7 +45,7 @@ $(function () {
 
   const HOURLY_VARS = [
     'temperature_2m', 'relative_humidity_2m', 'dew_point_2m',
-    'precipitation', 'rain', 'snowfall',
+    'precipitation', 'rain', 'showers', 'snowfall',
     'pressure_msl', 'wind_speed_10m', 'wind_gusts_10m',
     'cloud_cover', 'weather_code',
   ].join(',');
@@ -393,19 +393,22 @@ $(function () {
       return T.map((t, i) => apparentTemperature(t, RH[i] ?? 50, (W?.[i] ?? 0) / 3.6));
     }
     if (varName === 'precipitation') {
-      // ★ 降水口径修正：
-      // 总量唯一来源 = precipitation（mm 水当量，含雨+固态，与标准气象网站口径一致）
-      // rain 仅用于相态分色（液态部分），不决定总量
-      // snowfall（单位 cm，雪深类量）退出一切计算，避免 cm/mm 混加
+      // 降水口径：
+      // · 总量唯一来源 = precipitation（mm 水当量）
+      // · 液态 = rain + showers（层状云 + 对流性），封顶于总量
+      // · 固态 = 总量 − 液态（残差），rain + snow ≡ precipitation 总量守恒
       const total = field('precipitation');
       if (!total) return null;
-      const rain = field('rain');   // 液态部分，仅用于分色
+      const rain = field('rain');
+      const showers = field('showers');
+
+      const snowOf = (v, i) => {
+        const liquid = (rain?.[i] || 0) + (showers?.[i] || 0);
+        return Math.max(0, v - Math.min(liquid, v));
+      };
       return {
-        // rain + snow ≡ precipitation，总量守恒
-        rain: total.map((v, i) => v == null ? null
-          : Math.max(0, Math.min(rain?.[i] ?? 0, v))),
-        snow: total.map((v, i) => v == null ? 0
-          : Math.max(0, v - Math.min(rain?.[i] ?? 0, v))),
+        rain: total.map((v, i) => v == null ? null : +(v - snowOf(v, i)).toFixed(2)),
+        snow: total.map((v, i) => v == null ? 0    : +snowOf(v, i).toFixed(2)),
       };
     }
     return field(VAR_BASE[varName]);
