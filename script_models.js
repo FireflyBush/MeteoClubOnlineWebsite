@@ -863,7 +863,7 @@ function layoutBars(inst = chart) {
       img.crossOrigin = 'anonymous';
       img.onload = () => resolve(img);
       img.onerror = () => resolve(null);
-      img.src = 'https://cdn.jsdelivr.net/gh/FireflyBush/MeteoClubOnlineWebsite@2026.1115a/data/icons/logo.png';
+      img.src = 'https://cdn.jsdelivr.net/gh/FireflyBush/MeteoClubOnlineWebsite@2026.1220/data/icons/logo.png';
     });
   }
   let logoPromise = null;
