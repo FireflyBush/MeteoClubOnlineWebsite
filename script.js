@@ -19,13 +19,19 @@ $(document).ready(function() {
     const BASE_URL_ALARM = "https://weather.121.com.cn/data_cache/szWeather/alarm/szAlarm.js";
     const BASE_URL_RAIN = "https://wx.121.com.cn/Mobile/LdService/position?latitude=22.552188&longitude=114.025106&sign=1e86faea84f8574f155c9e485ed4710e";
 
-    const WARNING_LEVEL_PRIORITY = { 'hongse': 5, 'chengse': 4, 'huangse': 3, 'leidian': 3, 'ganhan': 3, 'lanse': 2, 'baisse': 1 };
+    const WARNING_LEVEL_PRIORITY = { 'hongse': 5, 'chengse': 4, 'huangse': 3, 'leidian': 3, 'ganhan': 3, 'lanse': 2, 'baise': 1 };
 
     function stripUnits(value) {
         if (!value) return 'N/A';
         const match = String(value).match(/[\d.]+/);
         return match ? match[0] : 'N/A';
     }
+
+function parseIntSafe(v) {
+    const n = parseInt(v, 10);
+    return isNaN(n) ? null : n;
+}
+
 
     function extractObserveTime(dataTime) {
         if (!dataTime) return 'N/A';
@@ -94,7 +100,9 @@ $(document).ready(function() {
             let cleanedDesc = rawDesc.replace(/气温[^；]*；/, '').replace(/；。/, '。').replace(/；$/, '');
             $('#todayDesc').text(cleanedDesc).attr('title', cleanedDesc);
             $('#todayIcon').attr('src', `${CDN_BASE}/data/icons/${today.icon || '02'}.png`).attr('title', cleanedDesc);
-            $('#todayRange').html(`${parseInt(today.minT) || 'N/A'} ~ ${parseInt(today.maxT) || 'N/A'}<span class="unit">°C</span>`);
+			// todayRange
+const tMin = parseIntSafe(today.minT), tMax = parseIntSafe(today.maxT);
+$('#todayRange').html(`${tMin ?? 'N/A'} ~ ${tMax ?? 'N/A'}<span class="unit">°C</span>`);
             $('#publishTime').text(`${pubDate} 发布`);
 
             let daysHtml = '';
@@ -108,8 +116,8 @@ $(document).ready(function() {
                             <div class="day-info">
                                 <img src="${CDN_BASE}/data/icons/${d[4] || '02'}.png" class="day-icon" title="${d[1]}">
                                 <div class="day-temps">
-                                    <div class="day-max">${parseInt(d[2]) || 'N/A'}<span class="unit">°C</span></div>
-                                    <div class="day-min">${parseInt(d[3]) || 'N/A'}<span class="unit">°C</span></div>
+                                    <div class="day-max">${parseIntSafe(d[2]) || 'N/A'}<span class="unit">°C</span></div>
+                                    <div class="day-min">${parseIntSafe(d[3]) || 'N/A'}<span class="unit">°C</span></div>
                                 </div>
                             </div>
                         </div>

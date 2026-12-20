@@ -65,7 +65,7 @@ $(function () {
     80: '阵雨', 81: '阵雨', 82: '阵雨', 85: '阵雪', 86: '阵雪',
     95: '雷阵雨', 96: '雷阵雨伴冰雹', 99: '强雷雨伴冰雹',
   };
-  const wmoIcon = code => `/data/wmoicons/${code}.svg`;
+  const wmoIcon = code => `${window.CDN_BASE || ''}/data/wmoicons/${code}.svg`;
 
   // 要素注册表
   const UNIFIED_DEFS = {
@@ -121,20 +121,6 @@ $(function () {
   const RUN_DELAY_H = { gfs: 6, ifs: 6, aifs: 6 };
 
   const chart = echarts.init(document.getElementById('mainChart'));
-
-  // 缩放/平移：重排降水柱宽、附属条、时间轴标签（rAF 节流）
-  let dzRaf = null;
-  chart.on('dataZoom', () => {
-    if (dzRaf) return;
-    dzRaf = requestAnimationFrame(() => {
-      dzRaf = null;
-      layoutBars();
-      renderSubStrips();
-      renderDailyRain();
-      renderWxStrip();
-      refreshAxisLabels();
-    });
-  });
 
   let lastMobile = isMobile();
   function onViewportChange() {
@@ -450,17 +436,12 @@ $(function () {
     return `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
   }
 
-  function visibleIndexRange(inst = chart) {
+// 时间轴不再缩放，可见范围恒为全时段
+function visibleIndexRange() {
     const N = state.timeAxis.length;
-    if (inst === chart && isMobile()) return [0, N - 1];
-    try {
-      const dz = inst.getOption()?.dataZoom?.[0];
-      if (!dz) return [0, N - 1];
-      const s = dz.startValue != null ? dz.startValue : Math.round((dz.start ?? 0) / 100 * (N - 1));
-      const e = dz.endValue != null ? dz.endValue : Math.round((dz.end ?? 100) / 100 * (N - 1));
-      return [Math.max(0, s), Math.min(N - 1, e)];
-    } catch { return [0, N - 1]; }
-  }
+    return [0, N - 1];
+}
+
 
   // 像素几何（DOM 附属条与导出合成共用）
   function chartGeom(inst = chart, range) {
@@ -472,7 +453,7 @@ $(function () {
       step = inst.convertToPixel({ xAxisIndex: 0 }, 1) - x0;
     } catch { return null; }
     if (!Number.isFinite(x0) || !Number.isFinite(step) || !(step > 0)) return null;
-    const [s, e] = range || visibleIndexRange(inst);
+    const [s, e] = range || visibleIndexRange();
     return { x0, step, visStart: s, visEnd: e };
   }
 
@@ -494,7 +475,7 @@ $(function () {
       step = inst.convertToPixel({ xAxisIndex: 0 }, 1) - inst.convertToPixel({ xAxisIndex: 0 }, 0);
     } catch { return; }
     if (!Number.isFinite(step) || step <= 0) return;
-    const [s, e] = range || visibleIndexRange(inst);
+    const [s, e] = range || visibleIndexRange();
 
     // 层级表（稀 → 密），gap = 该层最小相邻时次间隔
     const levels = state.days >= 14
@@ -723,10 +704,6 @@ $(function () {
         axisLabel: axisLabelConf(),
       },
       yAxis,
-      dataZoom: mobile ? [] : [
-        { type: 'inside', filterMode: 'none' },
-        { type: 'slider', height: 18, bottom: 8 },
-      ],
       series,
     }, { notMerge: true });
 
@@ -734,25 +711,15 @@ $(function () {
     refreshAxisLabels();
   }
 
-  function layoutBars() {
+function layoutBars(inst = chart) {
     if (!state.data || !state.activeVars.has('precipitation')) return;
-    const N = state.timeAxis.length;
-    if (N < 4) return;
-    let xa, xb;
-    try {
-      xa = chart.convertToPixel({ xAxisIndex: 0 }, 0);
-      xb = chart.convertToPixel({ xAxisIndex: 0 }, 3);
-    } catch { return; }
-    if (!Number.isFinite(xa) || !Number.isFinite(xb) || xb === xa) return;
-    const w = Math.abs(xb - xa);
-    if (w < 2 || w > 200) return;
-    chart.setOption({
-      series: [
-        { id: 'rainbar', barWidth: w },
-        { id: 'snowbar', barWidth: w },
-      ],
-    });
-  }
+    const geo = chartGeom(inst);
+    if (!geo || !(geo.step > 0)) return;
+    const w = +(geo.step * 3).toFixed(2);   // 一个 3h 桶 = 3 个时次宽
+    if (w < 1) return;
+    inst.setOption({ series: [{ id: 'rainbar', barWidth: w }, { id: 'snowbar', barWidth: w }] });
+}
+
 
   function multiTooltip(params, seriesAxis) {
     const i = params[0].dataIndex;
@@ -774,7 +741,7 @@ $(function () {
         html += `${p.marker}未来 3 小时降水：${actual != null ? actual.toFixed(1) : '—'} mm<br/>`;
         return;
       }
-      const unit = AXIS_META[axis].name.match(/\((.+)\)/)?.[1] || '';
+      const unit = AXIS_META[axis].name;   // '°C' / 'hPa' / '%' / 'km/h'
       const shown = axis === 'wind' ? windDisplay(p.value) : defFormat(p.value, axis) + ' ' + unit;
       html += `${p.marker}${p.seriesName}：${shown} ${extra}<br/>`;
     });
@@ -896,7 +863,7 @@ $(function () {
       img.crossOrigin = 'anonymous';
       img.onload = () => resolve(img);
       img.onerror = () => resolve(null);
-      img.src = 'https://cdn.jsdelivr.net/gh/FireflyBush/MeteoClubOnlineWebsite@2026.1115a/data/icons/logo.png';
+      img.src = 'https://cdn.jsdelivr.net/gh/FireflyBush/MeteoClubOnlineWebsite@2026.1220/data/icons/logo.png';
     });
   }
   let logoPromise = null;
@@ -972,7 +939,6 @@ $(function () {
         // —— 复制主图表 option，叠加导出专用配置 ——
         const opt = chart.getOption();
         opt.animation = false;
-        opt.dataZoom = [];   // 永远全时段
         opt.title = (opt.title || []).map(t => ({ ...t, left: 'right', right: 8, top: 2 }));  // 标题右上
         expChart.setOption(opt);
 
@@ -981,6 +947,7 @@ $(function () {
             const N = state.timeAxis.length;
             refreshAxisLabels(expChart, [0, N - 1]);
             const geo = chartGeom(expChart, [0, N - 1]);
+            layoutBars(expChart);          // ← 新增：离屏图按自身几何重算柱宽
 
             // —— 气温定时次标注点：dispose 前取好像素坐标 ——
             let labelPts = [];
