@@ -1,0 +1,7 @@
+{
+  "name": "meteoclub-site",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node articles/scripts/build.mjs" },
+  "devDependencies": { "marked": "^15.0.0" }
+}
