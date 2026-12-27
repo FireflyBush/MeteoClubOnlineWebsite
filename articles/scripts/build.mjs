@@ -45,8 +45,6 @@ const NAV = `
   </div>
   <div class="nav-right">
     <a href="/index.html" class="nav-link" title="返回主页"><img src="${CDN}/data/icons/home.svg" alt="主页" class="nav-icon"></a>
-    <a href="/articles/" class="nav-link nav-text" title="气象科普文章">文章</a>
-    <a href="/models.html" class="nav-link nav-text" title="模式预报查询">模式预报</a>
   </div>
 </nav>`;
 
@@ -92,7 +90,9 @@ async function build() {
     const url = `${SITE_URL}/articles/${slug}/`;
 
     let html = marked.parse(body);
-    html = html.replaceAll('src="images/', `src="${PICTURES}`).replaceAll('<img ', '<img loading="lazy" ');
+html = html
+  .replaceAll('src="images/', `src="${PICTURES}`)   // 自托管图 → CDN
+  .replaceAll('<img ', '<img loading="lazy" referrerpolicy="no-referrer" ');
 
     posts.push({ meta, slug, url });
 

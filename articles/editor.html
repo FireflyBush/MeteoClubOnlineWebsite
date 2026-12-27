@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>文稿编辑 - 气象深高</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="../style.css">
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<style>
+  /* 仅编辑页自身的左右分栏布局，其余样式全部来自 style.css */
+  .editor-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; max-width: 1400px; margin: 0 auto; padding: 16px; align-items: start; }
+  .pane { background: rgba(255,255,255,.75); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-radius: 12px; box-shadow: var(--glass-shadow); padding: 16px; }
+  .pane .title-text { margin-bottom: 12px; }
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-bottom: 12px; }
+  .fields label { display: flex; flex-direction: column; font-size: 13px; color: var(--dim-color); gap: 4px; }
+  .fields label.full { grid-column: 1 / -1; }
+  .fields input { font: inherit; font-size: 15px; color: var(--text-color); padding: 6px 10px; border: 1px solid var(--glass-border); border-radius: 8px; background: rgba(255,255,255,.8); }
+  .group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .group b { font-size: 13px; color: var(--dim-color); min-width: 36px; }
+  .tool { border: none; cursor: pointer; color: #fff; font-weight: bold; font-size: 14px; padding: 8px 14px; border-radius: 16px; box-shadow: 0 2px 0 rgba(0,0,0,.15); }
+  .tool:active { transform: translateY(2px); box-shadow: none; }
+  .c-text { background: #4C97FF; } .c-para { background: #9966FF; } .c-insert { background: #FFAB19; }
+  #editor { width: 100%; min-height: 60vh; font: inherit; font-size: 15px; line-height: 1.7; color: var(--text-color); padding: 12px; border: 1px solid var(--glass-border); border-radius: 10px; background: rgba(255,255,255,.85); resize: vertical; box-sizing: border-box; }
+  .actions { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+  .actions button { font: inherit; font-size: 14px; font-weight: bold; color: #fff; background: var(--rain-blue); border: none; border-radius: 16px; padding: 8px 16px; cursor: pointer; }
+  .preview { padding: 0 4px; }
+  @media (max-width: 900px) { .editor-wrap { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<nav class="top-nav">
+  <div class="nav-left">
+    <img src="https://cdn.jsdelivr.net/gh/FireflyBush/MeteoClubOnlineWebsite@2026.1115a/data/icons/logo.png" alt="气象深高 Logo" class="nav-logo">
+    <span class="nav-title">文稿编辑</span>
+  </div>
+  <div class="nav-right">
+    <a href="/index.html" class="nav-link nav-text" title="返回主页">返回主页</a>
+  </div>
+</nav>
+
+<div class="editor-wrap">
+
+  <!-- 左侧：写作 -->
+  <section class="pane">
+    <span class="title-text">写文稿</span>
+    <div class="fields">
+      <label class="full">标题<input id="f-title" placeholder="文章标题"></label>
+      <label class="full">摘要<input id="f-desc" placeholder="一两句话介绍这篇文章（将显示在文章列表页面）"></label>
+      <label>日期<input id="f-date" type="date"></label>
+      <label>作者<input id="f-author" value="深高天气栈"></label>
+      <label class="full">文件名（英文，将作为访问网址的一部分）<input id="f-slug" placeholder="样例：rain-analysis-1213"></label>
+    </div>
+    <div class="group"><b>文字样式</b>
+      <button class="tool c-text" data-act="bold">加粗</button>
+      <button class="tool c-text" data-act="italic">斜体</button>
+      <button class="tool c-text" data-act="link">链接</button>
+    </div>
+    <div class="group"><b>特殊段落</b>
+      <button class="tool c-para" data-act="h2">大标题</button>
+      <button class="tool c-para" data-act="h3">小标题</button>
+      <button class="tool c-para" data-act="quote">引用</button>
+      <button class="tool c-para" data-act="ul">项目列表</button>
+      <button class="tool c-para" data-act="ol">编号列表</button>
+      <button class="tool c-para" data-act="hr">分隔线（不建议用）</button>
+    </div>
+    <div class="group"><b>插入元素</b>
+      <button class="tool c-insert" data-act="img">图片和说明</button>
+      <button class="tool c-insert" data-act="table">表格</button>
+    </div>
+    <textarea id="editor" spellcheck="false" placeholder="在此处键入文章，可在右侧观察预览。注意事项见预览页面最底端。"></textarea>
+    <div class="actions">
+      <button id="btn-open">从电脑打开</button>
+      <input type="file" id="file-in" accept=".md" hidden>
+      <button id="btn-save">保存到电脑</button>
+      <span id="status" class="card-feature" hidden>已保存</span>
+    </div>
+  </section>
+
+  <!-- 右侧：预览（与发布后的文章页完全一致） -->
+  <section class="pane">
+    <span class="title-text">预览</span>
+    <div class="preview">
+      <article class="main-card article-card">
+        <header class="article-header">
+          <h1 class="article-title" id="p-title"></h1>
+          <p class="article-meta" id="p-meta"></p>
+        </header>
+        <div class="article-body" id="p-body"></div>
+        <footer class="article-footer">
+		<p>本文为社团分析，不构成正式天气预报；涉及预警和出行安排，请以深圳市气象局官方发布为准。【注意事项：①换行分段（若不行再换一行）；②清除格式直接删去对应片段两端加的“*”符号即可）；③“特殊段落”部分要先点后写；④“链接”和“图片”在括号里加上网址（请尽量引用本社团公众号文章中的图片）；⑤本页不能发表文章，写完须保存为文稿；⑥这个括号里的注意事项不会在发布时出现。如果不是很清楚操作，可先试一试每个功能】</p>
+        </footer>
+      </article>
+    </div>
+  </section>
+
+</div>
+
+<script>
+  const PICTURES = 'https://cdn.jsdelivr.net/gh/FireflyBush/MeteoClubOnlineWebsite@2026.1115a/data/pictures/';
+  const $ = id => document.getElementById(id);
+  const ta = $('editor');
+  const F = { title: $('f-title'), desc: $('f-desc'), date: $('f-date'), author: $('f-author'), slug: $('f-slug') };
+
+  // 默认日期：今天
+  F.date.value = new Date().toISOString().slice(0, 10);
+
+  // ---- 把文字里的标记变成页面 ----
+  function render() {
+    let html = marked.parse(ta.value || '');
+    html = html.replaceAll('src="images/', `src="${PICTURES}`)
+               .replaceAll('src="http://', 'src="https://')
+               .replaceAll('<img ', '<img loading="lazy" referrerpolicy="no-referrer" ');
+    $('p-body').innerHTML = html;
+    $('p-title').textContent = F.title.value || '（未填写标题）';
+    const d = F.date.value;
+    const dateText = d ? `${d.slice(0,4)}年${Number(d.slice(5,7))}月${Number(d.slice(8,10))}日` : '未填写日期';
+    $('p-meta').textContent = `${dateText} · ${F.author.value || '未填写作者'}`;
+  }
+  Object.values(F).forEach(el => el.addEventListener('input', render));
+  ta.addEventListener('input', render);
+
+  // ---- 按钮功能 ----
+  function selected() { return ta.value.slice(ta.selectionStart, ta.selectionEnd); }
+  function around(before, after) {
+    const text = selected() || '文字';
+    ta.setRangeText(before + text + after, ta.selectionStart, ta.selectionEnd, 'end');
+  }
+  function eachLine(prefix) {
+    const text = selected() || '一段文字';
+    ta.setRangeText(text.split('\n').map(l => prefix + l).join('\n'), ta.selectionStart, ta.selectionEnd, 'end');
+  }
+  function put(text) { ta.setRangeText(text, ta.selectionStart, ta.selectionEnd, 'end'); }
+
+  const TABLE = '\n| 项目 | 数值 | 说明 |\n| --- | --- | --- |\n| 气温 | 20℃ | 示例 |\n| 降水 | 0.5mm | 示例 |\n\n';
+
+  const ACT = {
+    bold:   () => around('**', '**'),
+    italic: () => around('*', '*'),
+    link:   () => around('[', '](https://)'),
+    h2:     () => eachLine('## '),
+    h3:     () => eachLine('### '),
+    quote:  () => eachLine('> '),
+    ul:     () => eachLine('- '),
+    ol:     () => eachLine('1. '),
+    hr:     () => put('\n\n---\n\n'),
+    img:    () => put('\n![图片说明](images/图片名.webp)\n*△ 图片说明*\n\n'),
+    table:  () => put(TABLE),
+  };
+  document.querySelectorAll('.tool').forEach(btn => {
+    btn.addEventListener('click', () => { ACT[btn.dataset.act](); render(); ta.focus(); });
+  });
+
+  // ---- 保存到电脑 ----
+  $('btn-save').addEventListener('click', () => {
+    if (!F.title.value || !F.desc.value || !F.date.value) { alert('请先填写标题、摘要和日期。'); return; }
+    const md = `---\ntitle: ${F.title.value}\ndescription: ${F.desc.value}\ndate: ${F.date.value}\nauthor: ${F.author.value}\n---\n\n${ta.value.trim()}\n`;
+    const name = `${F.date.value}-${F.slug.value || 'article'}.md`;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown' }));
+    a.download = name;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    const s = $('status'); s.hidden = false; setTimeout(() => s.hidden = true, 2000);
+  });
+
+  // ---- 从电脑打开 ----
+  $('btn-open').addEventListener('click', () => $('file-in').click());
+  $('file-in').addEventListener('change', async e => {
+    const file = e.target.files[0]; if (!file) return;
+    const text = await file.text();
+    const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
+    if (m) {
+      for (const line of m[1].split(/\r?\n/)) {
+        const i = line.indexOf(':'); if (i < 0) continue;
+        const k = { title: 'title', description: 'desc', date: 'date', author: 'author' }[line.slice(0, i).trim()];
+        if (k) F[k].value = line.slice(i + 1).trim();
+      }
+      ta.value = m[2];
+      F.slug.value = file.name.replace(/\.md$/, '').replace(/^\d{4}-\d{2}-\d{2}-/, '');
+    } else {
+      ta.value = text;
+    }
+    render();
+  });
+
+  render();
+</script>
+</body>
+</html>
