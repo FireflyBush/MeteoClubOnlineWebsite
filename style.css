@@ -416,9 +416,10 @@ body {
     transition: .2s;
 }
 
+/* 原有规则保持不变 */
 .article-body img {
   display: block;
-  width: 100%;            /* 图片撑满段落宽度，使段落右边缘 = 图片右边缘 */
+  width: 100%;
   height: auto;
   margin: 1.2em 0;
   border-radius: 12px;
@@ -427,9 +428,8 @@ body {
 .article-body img + em {
   display: block;
   width: fit-content;
-  margin: 0 10px -2.5em auto;              /* 贴右；负下边距抵消自身占掉的高度 */
-  transform: translateY(calc(-100% - 6px)); /* 抬到图片内、距底边 10px，行数变化也适用 */
-  /* 以下沿用 .card-feature */
+  margin: 0 10px -2.5em auto;
+  transform: translateY(calc(-100% - 6px));
   background: var(--blue-line);
   color: white;
   font-size: 12px;
@@ -441,6 +441,23 @@ body {
   font-style: normal;
   line-height: 1.4;
 }
+
+/* 页宽大于 700px：图片最宽 500px 并居中，图注对齐到图片右下角 */
+@media (min-width: 700px) {
+  .article-body img {
+    width: auto;
+    max-width: 500px;
+    margin: 1.2em auto;                 /* 图片居中 */
+  }
+
+  .article-body img + em {
+    /* 段落右侧到图片右侧的距离 = 段落宽的一半 - 250px；再留 10px 内边距。
+       段落本身比 500px 窄时退回 10px，避免图注溢出 */
+    margin-right: max(10px, calc(50% - 240px));
+    max-width: calc(500px - 20px);      /* 图注不超出图片 */
+  }
+}
+
 
 
 .article-body ul, .article-body ol { margin: 0 0 1em; padding-left: 1.6em; }
