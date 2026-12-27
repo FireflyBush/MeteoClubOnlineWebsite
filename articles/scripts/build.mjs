@@ -67,8 +67,6 @@ const NAV = `
   </div>
   <div class="nav-right">
     <a href="/" class="nav-link" title="返回主页"><img src="${CDN}/data/icons/home.svg" alt="主页" class="nav-icon"></a>
-    <a href="/articles/" class="nav-link nav-text" title="气象科普文章">文章</a>
-    <a href="/models" class="nav-link nav-text" title="模式预报查询">模式预报</a>
   </div>
 </nav>`;
 
