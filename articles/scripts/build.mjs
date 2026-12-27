@@ -51,14 +51,28 @@ function page({ title, description, canonical, bodyHtml, jsonLd }) {
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:url" content="${canonical}">
-<link rel="stylesheet" href="${CDN}/style.css">
+<link rel="stylesheet" href="/style.css">
 ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd)}</script>` : ''}
 </head>
 <body>
 ${NAV}
+
 <main class="main-container">
-${bodyHtml}
+  <article class="main-card article-card">
+    <header class="article-header">
+      <h1 class="article-title">实况篇：细雨飘落……</h1>
+      <p class="article-meta"><time datetime="2026-12-13">2026年12月13日</time> · 深高天气栈</p>
+    </header>
+    <div class="article-body">
+      <!-- marked 生成的正文 -->
+    </div>
+    <footer class="article-footer">
+      <p>本文为社团分析，请以深圳市气象局官方发布为准。</p>
+      <p><a href="/models.html">模式预报查询</a> · <a href="/articles/">返回文章列表</a></p>
+    </footer>
+  </article>
 </main>
+
 </body>
 </html>`;
 }
