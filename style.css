@@ -410,8 +410,8 @@ body {
 }
 
 .article-body strong { color: var(--title-color); }
-.article-body a     { color: var(--rain-blue); text-decoration: none; }
-.article-body a:hover {
+.article-body a, .article-footer a{ color: var(--rain-blue); text-decoration: none; }
+.article-body a:hover, .article-footer a:hover {
     color: var(--blue-line);
     transition: .2s;
 }
@@ -489,6 +489,6 @@ body {
 .article-list-item { padding: 16px 0; border-bottom: 1px solid rgba(0,0,0,.08); }
 .article-list-item:last-child { border-bottom: none; }
 .article-list-title { font-size: 18px; font-weight: bold; color: var(--title-color); text-decoration: none; }
-.article-list-title:hover { color: var(--rain-blue); }
+.article-list-title:hover { color: var(--rain-blue), transition: 0.2s; }
 .article-list-date { margin-left: 10px; font-size: 14px; color: var(--dim-color); }
 .article-list-desc { margin-top: 6px; font-size: 14px; color: var(--dim-color); line-height: 1.6; }

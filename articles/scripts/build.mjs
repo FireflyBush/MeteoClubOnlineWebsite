@@ -1,5 +1,6 @@
 import { readdir, readFile, writeFile, mkdir } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { statSync } from 'node:fs';
+import { execSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { marked } from 'marked';
@@ -15,12 +16,24 @@ const SCRIPTS = path.dirname(fileURLToPath(import.meta.url)); // /articles/scrip
 const ARTICLES = path.resolve(SCRIPTS, '..');                 // /articles
 const SITE = path.resolve(ARTICLES, '..');                    // 站点根目录
 
+// 站点固定页面（与原 sitemap.xml 一致）：新增页面时在这里加一行即可
+const STATIC_PAGES = [
+  { file: 'index.html',  url: '/',        priority: '1.0', changefreq: 'daily'   },
+  { file: 'models.html', url: '/models',  priority: '0.8', changefreq: 'monthly' },
+  { file: 'links.html',  url: '/links',   priority: '0.6', changefreq: 'monthly' },
+  { file: 'club.html',   url: '/club',    priority: '0.6', changefreq: 'monthly' },
+  { file: '10d.html',    url: '/10d',     priority: '0.8', changefreq: 'monthly' },
+];
+const ARTICLES_INDEX = { url: '/articles/', priority: '0.8', changefreq: 'monthly' };
+
 // ---------------------------------------------------------------------------
 // 工具函数
 // ---------------------------------------------------------------------------
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const fmtDate = iso => { const [y, m, d] = iso.split('-'); return `${y}年${Number(m)}月${Number(d)}日`; };
+
+const today = () => new Date().toISOString().slice(0, 10);
 
 function parseFront(text) {
   const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
@@ -34,6 +47,15 @@ function parseFront(text) {
   return { meta, body: m[2] };
 }
 
+// 优先用 git 记录的提交日期；没有 git 时退回文件修改时间
+function lastMod(file) {
+  try {
+    return execSync(`git log -1 --format=%cs -- "${file}"`, { cwd: SITE, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+  } catch {
+    return statSync(path.join(SITE, file)).mtime.toISOString().slice(0, 10);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // 模板
 // ---------------------------------------------------------------------------
@@ -44,7 +66,9 @@ const NAV = `
     <span class="nav-title">气象深高</span>
   </div>
   <div class="nav-right">
-    <a href="/index.html" class="nav-link" title="返回主页"><img src="${CDN}/data/icons/home.svg" alt="主页" class="nav-icon"></a>
+    <a href="/" class="nav-link" title="返回主页"><img src="${CDN}/data/icons/home.svg" alt="主页" class="nav-icon"></a>
+    <a href="/articles/" class="nav-link nav-text" title="气象科普文章">文章</a>
+    <a href="/models" class="nav-link nav-text" title="模式预报查询">模式预报</a>
   </div>
 </nav>`;
 
@@ -90,9 +114,10 @@ async function build() {
     const url = `${SITE_URL}/articles/${slug}/`;
 
     let html = marked.parse(body);
-html = html
-  .replaceAll('src="images/', `src="${PICTURES}`)   // 自托管图 → CDN
-  .replaceAll('<img ', '<img loading="lazy" referrerpolicy="no-referrer" ');
+    html = html
+      .replaceAll('src="images/', `src="${PICTURES}`)   // 自托管图 → CDN
+      .replaceAll('src="http://', 'src="https://')      // 外链图强制 https
+      .replaceAll('<img ', '<img loading="lazy" referrerpolicy="no-referrer" ');
 
     posts.push({ meta, slug, url });
 
@@ -107,12 +132,13 @@ html = html
   <div class="article-body">${html}</div>
   <footer class="article-footer">
     <p>本文为社团分析，不构成正式天气预报；涉及预警和出行安排，请以深圳市气象局官方发布为准。</p>
-    <p><a href="/models.html">打开模式预报查询</a> · <a href="/articles/">返回文章列表</a></p>
+    <p><a href="/models">打开模式预报查询</a> · <a href="/articles/">返回文章列表</a></p>
   </footer>
 </article>`,
       jsonLd: {
         "@context": "https://schema.org", "@type": "Article",
         headline: meta.title, description: meta.description, datePublished: meta.date,
+        dateModified: meta.updated || meta.date,
         author: authorLd, publisher: authorLd, mainEntityOfPage: url, inLanguage: "zh-CN",
       },
     }));
@@ -132,8 +158,8 @@ html = html
     canonical: `${SITE_URL}/articles/`,
     bodyHtml: `<section class="main-card article-card">
   <header class="article-header">
-    <h1 class="article-title">气象科普文章</h1>
-    <p class="article-meta">共 ${posts.length} 篇，按发布日期倒序排列</p>
+    <h1 class="article-title">气象推文</h1>
+    <p class="article-meta">共 ${posts.length} 篇（按发布日期倒序排列）</p>
   </header>
   <ul class="article-list">${list}
   </ul>
@@ -141,21 +167,19 @@ html = html
   }));
   console.log(`  ✓ /articles/  （列表页，${posts.length} 篇）`);
 
-  // 3. 追加进 sitemap（只改标记区；没有标记则插入 </urlset> 之前）
-  const smPath = path.join(SITE, 'sitemap.xml');
-  if (existsSync(smPath)) {
-    let sm = await readFile(smPath, 'utf8');
-    const block = posts.map(p => `  <url><loc>${p.url}</loc><lastmod>${p.meta.date}</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>`).join('\n');
-    if (/<!-- articles:start -->/.test(sm)) {
-      sm = sm.replace(/<!-- articles:start -->[\s\S]*?<!-- articles:end -->/, `<!-- articles:start -->\n${block}\n  <!-- articles:end -->`);
-    } else {
-      sm = sm.replace(/<\/urlset>/, `${block}\n</urlset>`);
-    }
-    await writeFile(smPath, sm);
-    console.log('  ✓ sitemap.xml');
-  } else {
-    console.warn('  ! 未找到 sitemap.xml，跳过');
-  }
+  // 3. 重新生成 sitemap.xml（整文件覆盖，不手工维护）
+  const entries = [
+    ...STATIC_PAGES.map(p => ({ ...p, lastmod: lastMod(p.file) })),
+    { ...ARTICLES_INDEX, lastmod: posts[0]?.meta.date || today() },
+    ...posts.map(p => ({ url: `/articles/${p.slug}/`, priority: '0.7', changefreq: 'monthly', lastmod: p.meta.updated || p.meta.date })),
+  ];
+  const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${entries.map(e => `  <url><loc>${SITE_URL}${e.url}</loc><lastmod>${e.lastmod}</lastmod><changefreq>${e.changefreq}</changefreq><priority>${e.priority}</priority></url>`).join('\n')}
+</urlset>
+`;
+  await writeFile(path.join(SITE, 'sitemap.xml'), sitemap);
+  console.log(`  ✓ sitemap.xml  （${entries.length} 条）`);
 
   console.log(`\n完成：${posts.length} 篇文章`);
 }
