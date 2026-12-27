@@ -9,3 +9,10 @@
 [[edge_functions]]
   path = "/api/proxy"
   function = "proxy"
+
+[build]
+  command = "npm run build"
+  publish = "."
+
+[build.environment]
+  SITE_URL = "https://meteoszshs.netlify.app"

@@ -8,7 +8,7 @@ import { marked } from 'marked';
 // ---------------------------------------------------------------------------
 // 常量
 // ---------------------------------------------------------------------------
-const SITE_URL = 'https://smc-club.pages.dev';
+const SITE_URL = (process.env.SITE_URL || 'https://smc-club.pages.dev').replace(/\/+$/, '');
 const CDN = 'https://cdn.jsdelivr.net/gh/FireflyBush/MeteoClubOnlineWebsite@2026.1115a';   // 仅用于导航图标
 const PICTURES = `${CDN}/data/pictures/`;   // 文章配图：md 里写 images/x.webp → 构建后指向 CDN
 
@@ -146,7 +146,7 @@ async function build() {
   // 2. 列表页
   const list = posts.map(p => `
     <li class="article-list-item">
-      <a class="article-list-title" href="${p.url}">${esc(p.meta.title)}</a>
+      <a class="article-list-title" href="/articles/${p.slug}/">${esc(p.meta.title)}</a>
       <span class="article-list-date"><time datetime="${p.meta.date}">${fmtDate(p.meta.date)}</time></span>
       <p class="article-list-desc">${esc(p.meta.description)}</p>
     </li>`).join('');
@@ -181,5 +181,10 @@ ${entries.map(e => `  <url><loc>${SITE_URL}${e.url}</loc><lastmod>${e.lastmod}</
 
   console.log(`\n完成：${posts.length} 篇文章`);
 }
+
+  // 5. 生成 robots.txt，站点地图地址与当前域名一致
+  await writeFile(path.join(SITE, 'robots.txt'), `User-agent: *\nAllow: /\n\nSitemap: ${SITE_URL}/sitemap.xml\n`);
+  console.log('  ✓ robots.txt');
+
 
 build().catch(err => { console.error('构建失败：', err.message); process.exit(1); });
