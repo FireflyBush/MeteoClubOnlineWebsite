@@ -89,7 +89,7 @@
 .hourly-title { font-size: 18px; color: var(--title-color); margin: 0; }
 .hourly-title span { font-size: 13px; font-weight: 400; color: var(--dim-color); margin-left: 10px; }
 .hourly-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin-top: 10px; position: relative; }
-.hourly-scroll::-webkit-scrollbar { height: 6px; }
+.hourly-scroll::-webkit-scrollbar { height: 10px; }
 .hourly-grid { display: grid; grid-template-columns: repeat(24, 70px); position: relative; width: 1680px; }
 .hour-col { display: flex; flex-direction: column; align-items: center; padding: 6px 0 10px; transition: opacity .2s; }
 .hour-col.past { opacity: 0.5; }
