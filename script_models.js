@@ -12,10 +12,8 @@
  * · 降水口径修正：总量改用 precipitation（总降水 mm 水当量，含固态），
  *   rain 仅用于相态分色；snowfall（cm）退出一切计算
  * · 图片导出：离屏临时图表（用毕即从 DOM 移除，页面零残留）；永远全时段；
- *   标题左上、图例右上；15px 页边距；右下角社团 logo；气温定时次标注
- *   固定时次（3/7 天时效 02/05/08/11/14/17/20/23，10/14 天时效 02/08/14/20）
- * · ★ 表头：桌面端标题左对齐 / 图例右对齐；移动端两者左对齐
- * · ★ tooltip：风速一行末尾附风来向
+ *   标题右上；15px 页边距；右下角社团 logo；气温定时次标注
+ *   （3/7 天时效每 3h，10/14 天时效每 6h）
  * ===================================================================== */
 $(function () {
   'use strict';
@@ -31,10 +29,10 @@ $(function () {
   // ---------- 位置搜索：乡镇/街道级 → 坐标（Nominatim / OSM 数据源，走代理） ----------
   const GEO_URL = q =>
     PROXY + encodeURIComponent(
-      'https://nominatim.openstreetmap.org/search?format=jsonv2' +
+      `https://nominatim.openstreetmap.org/search?format=jsonv2` +
       `&q=${encodeURIComponent(q)}` +
-      '&countrycodes=cn,hk,mo,tw' +
-      '&limit=20&accept-language=zh-CN&addressdetails=1');
+      `&countrycodes=cn,hk,mo,tw` +
+      `&limit=20&accept-language=zh-CN&addressdetails=1`);
 
   const REGION_OK = new Set(['CN', 'HK', 'MO', 'TW']);
   const LOC_OSM_VALUE_OK = new Set([
@@ -48,8 +46,8 @@ $(function () {
   const HOURLY_VARS = [
     'temperature_2m', 'relative_humidity_2m', 'dew_point_2m',
     'precipitation', 'rain', 'showers', 'snowfall',
-    'pressure_msl', 'wind_speed_10m', 'wind_gusts_10m', 'wind_direction_10m',   // ★ 增加风向
-    'cloud_cover', 'weather_code',
+    'pressure_msl', 'wind_speed_10m', 'wind_gusts_10m',
+    'cloud_cover', 'weather_code','wind_direction_10m',
   ].join(',');
 
   const MODELS = {
@@ -58,7 +56,7 @@ $(function () {
     aifs: { suffix: '_ecmwf_aifs025_single', label: 'AIFS' },
   };
 
-  // WMO 天气代码 → 中文描述；图标为 /data/wmoicons/.svg
+  // WMO 天气代码 → 中文描述；图标为 /data/wmoicons/<code>.svg
   const WMO = {
     0: '晴', 1: '少云', 2: '多云', 3: '阴', 45: '雾', 48: '雾凇',
     51: '毛毛雨', 53: '毛毛雨', 55: '毛毛雨', 56: '冻毛毛雨', 57: '冻毛毛雨',
@@ -67,13 +65,11 @@ $(function () {
     80: '阵雨', 81: '阵雨', 82: '阵雨', 85: '阵雪', 86: '阵雪',
     95: '雷阵雨', 96: '雷阵雨伴冰雹', 99: '强雷雨伴冰雹',
   };
-
   const wmoIcon = code => `${window.CDN_BASE || ''}/data/wmoicons/${code}.svg`;
-
-  // ★ 风向：十六方位名（角度为风来向，顺时针自北起）
+  
+    // ★ 风向：十六方位名（角度为风来向，顺时针自北起）
   const COMPASS16 = ['北', '北东北', '东北', '东东北', '东', '东东南', '东南', '南东南',
                     '南', '南西南', '西南', '西西南', '西', '西西北', '西北', '北西北'];
-  const compassName = deg => COMPASS16[Math.round(((deg % 360) + 360) % 360 / 22.5) % 16];
 
   // 要素注册表
   const UNIFIED_DEFS = {
@@ -193,17 +189,17 @@ $(function () {
     return LOC_OSM_VALUE_OK.has(r.osm_value);
   }
 
-  // 客户端节流状态：进行中锁 + 上次请求时间
+  // ★ 客户端节流状态：进行中锁 + 上次请求时间
   let geoBusy = false, geoLastAt = 0;
 
   async function searchLocation() {
-    if (geoBusy) return;                              // 进行中：忽略连点/回车重复触发
+    if (geoBusy) return;                              // ★ 进行中：忽略连点/回车重复触发
     const q = $('#locInput').val().trim();
     if (!q) return;
-    const $btn = $('#locSearchBtn').prop('disabled', true);
+    const $btn = $('#locSearchBtn').prop('disabled', true);   // ★ 按钮禁用，给出反馈
     const $box = $('#locResults').empty().show();
     geoBusy = true;
-    // 客户端最小间隔 1.1s：同一浏览器两次搜索强制错开，用户无感
+    // ★ 客户端最小间隔 1.1s：同一浏览器两次搜索强制错开，用户无感
     const wait = Math.max(0, 1100 - (Date.now() - geoLastAt));
     if (wait) await new Promise(r => setTimeout(r, wait));
     geoLastAt = Date.now();
@@ -236,7 +232,7 @@ $(function () {
         return;
       }
       uniq.slice(0, 12).forEach(r => {
-        $('<div>').addClass('loc-item').text(locLabel(r))
+        $('<div class="loc-item">').text(locLabel(r))
           .attr('title', `${r.latitude.toFixed(4)},${r.longitude.toFixed(4)}`)
           .on('click', () => applyLocation(r))
           .appendTo($box);
@@ -244,7 +240,7 @@ $(function () {
     } catch {
       $box.html('<div class="loc-empty">查询失败，请稍后重试</div>');
     } finally {
-      // 无论成功失败，恢复按钮与锁
+      // ★ 无论成功失败，恢复按钮与锁
       geoBusy = false;
       $btn.prop('disabled', false);
     }
@@ -280,7 +276,7 @@ $(function () {
     wind_speed: 'wind_speed_10m',
     wind_gusts: 'wind_gusts_10m',
     pressure: 'pressure_msl',
-    precipitation: 'precipitation',   // 原 'rain'；可用性检查跟随总降水字段
+    precipitation: 'precipitation',   // ★ 原 'rain'；可用性检查跟随总降水字段
     apparent: 'temperature_2m',
   };
 
@@ -298,7 +294,8 @@ $(function () {
     });
 
     try {
-      const res = await fetch(PROXY + encodeURIComponent('https://api.open-meteo.com/v1/forecast?' + params.toString()));
+      const res = await fetch(PROXY + encodeURIComponent(
+        'https://api.open-meteo.com/v1/forecast?' + params.toString()));
       const json = await res.json();
       if (json.error) throw new Error(json.reason || 'API 返回错误');
 
@@ -443,11 +440,12 @@ $(function () {
     return `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
   }
 
-  // 时间轴不再缩放，可见范围恒为全时段
-  function visibleIndexRange() {
+// 时间轴不再缩放，可见范围恒为全时段
+function visibleIndexRange() {
     const N = state.timeAxis.length;
     return [0, N - 1];
-  }
+}
+
 
   // 像素几何（DOM 附属条与导出合成共用）
   function chartGeom(inst = chart, range) {
@@ -518,7 +516,7 @@ $(function () {
       interval: i => shown[i],
       formatter: (v, i) => {
         const m = state.timeMeta[i];
-        const t = String(m.hour).padStart(2, '0');   // 纯数字，无"时"字
+        const t = String(m.hour).padStart(2, '0');   // 1️⃣ 纯数字，无"时"字
         return dateIdx.has(i) ? `{t|${t}}\n{d|${m.dd}}` : `{t|${t}}`;
       },
     };
@@ -682,17 +680,8 @@ $(function () {
       }
     }
 
-    // ★ 图例宽度估算（item + 间距 + 文字宽 + itemGap），用于给标题留出安全宽度
-    const legendEstimate = () => {
-      const fs = mobile ? 11 : 12, iw = mobile ? 16 : 25, gap = mobile ? 10 : 16;
-      let w = 0;
-      state.activeVars.forEach(k => { w += iw + 6 + UNIFIED_DEFS[k].label.length * fs + gap; });
-      return w;
-    };
-
     chart.setOption({
       animation: false,
-      // ★ 桌面端：标题左对齐 / 图例右对齐；移动端：两行均左对齐
       title: {
         text: `${keyLabel} 模式预报 · ${state.loc.name}`,
         left: 8, top: mobile ? 26 : 2,
@@ -729,23 +718,24 @@ $(function () {
     refreshAxisLabels();
   }
 
-  function layoutBars(inst = chart) {
+function layoutBars(inst = chart) {
     if (!state.data || !state.activeVars.has('precipitation')) return;
     const geo = chartGeom(inst);
     if (!geo || !(geo.step > 0)) return;
     const w = +(geo.step * 3).toFixed(2);   // 一个 3h 桶 = 3 个时次宽
     if (w < 1) return;
     inst.setOption({ series: [{ id: 'rainbar', barWidth: w }, { id: 'snowbar', barWidth: w }] });
-  }
+}
+
 
   function multiTooltip(params, seriesAxis) {
     const i = params[0].dataIndex;
     const code = field('weather_code')?.[i];
     const w = (code != null) ? WMO[code] : null;
-    let html = `${state.fullTime[i]}（北京时间 · ${MODELS[state.activeModel].label}）`;
-    if (w) html += ` <img class="wmo-icon" src="${wmoIcon(code)}" alt=""> ${w}`;
-    html += '<br>';
-    const wdir = field('wind_direction_10m')?.[i];   // ★ 本时次风向（风来向，°）
+    let html = `<b>${state.fullTime[i]}</b>（北京时间 · ${MODELS[state.activeModel].label}）`;
+    if (w) html += `<br/><img class="wmo-icon" src="${wmoIcon(code)}" width="18" height="18" alt="${w}" onerror="this.style.display='none'"> ${w}`;
+    html += '<br/>';
+	const wdir = field('wind_direction_10m')?.[i];   // ★ 本时次风向（风来向，°）
     params.forEach(p => {
       if (p.value == null || p.seriesName === '降雪') return;
       const axis = seriesAxis[p.seriesName];
@@ -754,16 +744,16 @@ $(function () {
         const b = beaufortFromKmh(p.value);
         extra = `（${b.level}级 ${b.name}）`;
         // ★ 仅在"风速"一行末尾附风来向
-        if (p.seriesName === '风速' && wdir != null) extra += ` · 来向 ${compassName(wdir)}（${Math.round(wdir)}°）`;
+        if (p.seriesName === '风速' && wdir != null) extra += ` · 风向 ${compassName(wdir)}（${Math.round(wdir)}°）`;
       }
       if (axis === 'rain') {
         const actual = precipActual[i];
-        html += `${p.marker}未来 3 小时降水：${actual != null ? actual.toFixed(1) : '—'} mm<br>`;
+        html += `${p.marker}未来 3 小时降水：${actual != null ? actual.toFixed(1) : '—'} mm<br/>`;
         return;
       }
       const unit = AXIS_META[axis].name;   // '°C' / 'hPa' / '%' / 'km/h'
       const shown = axis === 'wind' ? windDisplay(p.value) : defFormat(p.value, axis) + ' ' + unit;
-      html += `${p.marker}${p.seriesName}：${shown} ${extra}<br>`;
+      html += `${p.marker}${p.seriesName}：${shown} ${extra}<br/>`;
     });
     return html;
   }
@@ -804,7 +794,9 @@ $(function () {
       const x = geo.x0 + s.i * geo.step;
       const desc = WMO[s.c] || '';
       $cells.append(
-        `<img class="wx-icon" src="${wmoIcon(s.c)}" style="left:${x}px" alt="${desc}" title="${state.fullTime[s.i]} ${desc}">`);
+        `<img class="wx-icon" src="${wmoIcon(s.c)}" style="left:${x}px"` +
+        ` title="${state.fullTime[s.i]} ${desc}" alt="${desc}"` +
+        ` onerror="this.style.display='none'">`);
     });
   }
 
@@ -819,7 +811,7 @@ $(function () {
     for (let i = geo.visStart; i <= geo.visEnd; i++) {
       const pct = cc?.[i] ?? 0;
       const left = geo.x0 + i * geo.step - w / 2;
-      $cells.append(`<div class="cloud-block" style="left:${left}px;width:${w}px;background:${cloudColor(pct)}"></div>`);
+      $cells.append(`<div class="cloud-block" style="left:${left}px;width:${w}px; background:${cloudColor(pct)}" title="${state.fullTime[i]} 云量 ${Math.round(pct)}%"></div>`);
     }
   }
 
@@ -855,28 +847,21 @@ $(function () {
     if (!geo) return;
     dailyRainWindows().forEach(wd => {
       if (wd.e < geo.visStart || wd.s > geo.visEnd) return;
-      const left = geo.x0 + wd.s * geo.step;
-      const width = Math.max(0, (wd.e - wd.s + 1) * geo.step - 1);
       const tip = `${wd.md}${wd.partial ? '（自当前时刻）' : ' 08时'} 至次日 08时 降水量：${wd.sum.toFixed(1)} mm`;
-      $cells.append(`<div class="rainday-block${wd.sum > 0 ? ' wet' : ''}" style="left:${left}px;width:${width}px" title="${tip}">${wd.sum.toFixed(1)}mm</div>`);
+      $cells.append(`<div class="rainday-block${wd.sum > 0 ? ' wet' : ''}" style="left:${geo.x0 + wd.s * geo.step}px;width:${(wd.e - wd.s + 1) * geo.step - 1}px" title="${tip}"> <b>${wd.sum.toFixed(1)}mm</b></div>`);
     });
   }
 
-  // ---------- 导出图气温标注点：固定时次 ----------
-  // ★ 3/7 天时效：02/05/08/11/14/17/20/23；10/14 天时效：02/08/14/20（北京时间）
-  // 仅用于导出图，页面图表不显示
-  const LABEL_HOURS_SHORT = MEDIUM_HOURS;
-  const LABEL_HOURS_LONG = new Set([2, 8, 14, 20]);
-
+  // ---------- 导出图气温标注点：定时次（3/7天→每4h；10/14天→每6h） ----------
   function tempLabelPoints() {
     const T = field('temperature_2m');
     if (!T) return [];
-    const H = state.days >= 10 ? LABEL_HOURS_LONG : LABEL_HOURS_SHORT;
+    const every = state.days <= 7 ? 4 : 6;
     const out = [];
     for (let i = 0; i < T.length; i++) {
       const v = T[i];
       if (v == null || !Number.isFinite(v)) continue;
-      if (H.has(state.timeMeta[i].hour)) out.push({ i, v });
+      if (state.timeMeta[i].hour % every === 0) out.push({ i, v });
     }
     return out;
   }
@@ -961,9 +946,10 @@ $(function () {
           if (host.parentNode) host.parentNode.removeChild(host);
         };
 
-        // —— 复制主图表 option（标题左上、图例右上的布局随 option 带入）——
+        // —— 复制主图表 option，叠加导出专用配置 ——
         const opt = chart.getOption();
         opt.animation = false;
+        opt.title = (opt.title || []).map(t => ({ ...t, left: 'right', right: 8, top: 2 }));  // 标题右上
         expChart.setOption(opt);
 
         requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -971,7 +957,7 @@ $(function () {
             const N = state.timeAxis.length;
             refreshAxisLabels(expChart, [0, N - 1]);
             const geo = chartGeom(expChart, [0, N - 1]);
-            layoutBars(expChart);          // 离屏图按自身几何重算柱宽
+            layoutBars(expChart);          // ← 新增：离屏图按自身几何重算柱宽
 
             // —— 气温定时次标注点：dispose 前取好像素坐标 ——
             let labelPts = [];
@@ -990,7 +976,7 @@ $(function () {
 
             const scale = 2;
             const url = expChart.getDataURL({ pixelRatio: scale, type: 'png', backgroundColor: '#fff' });
-            cleanup();   // 立即清理，不留任何 DOM 残留
+            cleanup();   // ← 立即清理，不留任何 DOM 残留
 
             const PAD = 15;   // 页边距
             const padPx = PAD * scale;
@@ -1019,6 +1005,7 @@ $(function () {
                   if (showCloud) yy += drawCloudStrip(ctx, yy, scale, geo);
                 }
                 ctx.restore();
+
                 const y = padPx + yy;
 
                 // —— 气温定时次标注：小圆点 + 数字，统一置于点上方 ——
@@ -1085,10 +1072,12 @@ $(function () {
 
   (function buildBeaufortRef() {
     BEAUFORT_SCALE.forEach(b => {
-      $('#beaufortGrid').append(
-        `<div class="beaufort-item"><span>${b.level}级 ${b.name}</span>` +
-        `<small>${b.max === Infinity ? '≥203' : b.min + '–' + b.max} km/h</small>` +
-        `<small>${b.desc}</small></div>`);
+      $('#beaufortGrid').append(`
+        <div class="beaufort-item" style="border-left:3px solid ${b.color}">
+          <strong>${b.level}级 ${b.name}</strong>
+          <span>${b.max === Infinity ? '≥203' : b.min + '–' + b.max} km/h</span>
+          <small>${b.desc}</small>
+        </div>`);
     });
   })();
 
@@ -1164,5 +1153,6 @@ $(function () {
   $('#exportBtn').on('click', exportChart);
 
   fetchData();
+
   window.__models = { state, renderAll };
 });
