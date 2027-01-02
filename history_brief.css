@@ -1,0 +1,25 @@
+/* ===== history_brief.css —— 历史天气（ERA5）页增量样式 =====
+   日网格/曲线/逐小时等全部复用 models_brief.css，这里只放日期导航与小幅调整 */
+
+/* ---------- 日期导航 ---------- */
+.date-nav { flex-wrap: wrap; }
+.control-card input[type="date"] {
+  border: 1px solid rgba(0, 0, 0, 0.12); border-radius: 8px;
+  padding: 4px 8px; background: var(--bg-color);
+  color: var(--text-color); font-size: 13.5px; font-family: inherit;
+}
+.control-card input[type="date"]:invalid { border-color: #e0a0a0; }
+
+/* ---------- 页签：不足 14 天时隐藏第二页签 ---------- */
+.range-tab[hidden] { display: none; }
+#rangeTabs { flex-wrap: wrap; }
+
+/* 历史日期含月份，稍紧凑以免换行 */
+.day-date { font-size: 15px; white-space: nowrap; }
+.hourly-title span { white-space: nowrap; }
+
+/* ---------- 移动端：日期列数可少于 7（最近区间末尾），保持最小列宽 ---------- */
+@media (max-width: 1000px) {
+  .day-grid { min-width: 700px; width: auto; }
+  .date-nav .read-more-btn { padding: 0 10px; }
+}

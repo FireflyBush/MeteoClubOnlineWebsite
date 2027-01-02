@@ -1,12 +1,15 @@
-// functions/api/models-proxy.js —— 模式对比页专用代理
+// functions/api/models-proxy.js —— 模式对比页 / 简明版 / 历史天气页共用代理
 //
-// ── Open-Meteo 分支：确定性 10 分钟时间桶缓存 ──
-// bucket = floor(now / 600000) —— 每 10 分钟自增的整数
+// ── Open-Meteo 分支：确定性时间桶缓存 ──
+// bucket = floor(now / ttl) —— 按固定周期自增的整数
 // · 同一窗口内：所有用户的相同 URL → 相同 _ts → 相同 cacheKey → 共享同一条全局缓存
 // · 窗口切换后：bucket+1 → cacheKey 变化 → 天然 MISS → 带 _ts 回源拉新数据
-// · 旧条目由 Cache-Control: max-age=600 交给 CF 自动驱逐，全程无需 cache.delete
+// · 旧条目由 Cache-Control: max-age=<ttl> 交给 CF 自动驱逐，全程无需 cache.delete
+// · ttl 按域名选择（★）：
+//     api.open-meteo.com          → 10 分钟（预报数据持续更新）
+//     archive-api.open-meteo.com  → 24 小时（历史数据不可变，10 分钟桶没有意义）
 // 上游 URL 附加 _ts=<bucket>：对 open-meteo 是无害参数（返回数据不变），
-// 仅用于区分窗口，规避上游/中间层超出 10 分钟的隐性缓存。
+// 仅用于区分窗口，规避上游/中间层超出 ttl 的隐性缓存。
 //
 // ── 地理编码（Nominatim）分支：24h 结果缓存 + 全局 1 req/s 互斥排队 ──
 // · Nominatim 政策鼓励代理缓存、要求重复查询必须缓存 → 结果缓存 24h
@@ -18,12 +21,20 @@ const ALLOWED_DOMAINS = new Set([
   'api.open-meteo.com',
   'geocoding-api.open-meteo.com',   // 位置搜索（Geocoding API）备用源
   'nominatim.openstreetmap.org',    // 位置搜索（Nominatim / OSM），前端当前主源
+  'archive-api.open-meteo.com',     // ★ 历史天气（ERA5 再分析），/v1/archive
 ]);
+
 const GEO_HOSTS = new Set([
   'nominatim.openstreetmap.org',
 ]);
+// ★ 历史归档域名：数据不可变，用 24h 时间桶
+const ARCHIVE_HOSTS = new Set([
+  'archive-api.open-meteo.com',
+]);
+
 const ALLOWED_ORIGIN = 'https://smc-club.pages.dev';
 const TTL_MS = 10 * 60 * 1000;
+const ARCHIVE_TTL_MS = 24 * 60 * 60 * 1000;   // ★
 const GEO_TTL_S = 86400;            // 地理编码结果缓存 24h
 
 export async function onRequest(context) {
@@ -46,7 +57,6 @@ export async function onRequest(context) {
 
   let t;
   try { t = new URL(targetUrl); } catch { return new Response('bad url', { status: 400 }); }
-
   if (!ALLOWED_DOMAINS.has(t.hostname)) return new Response('forbidden', { status: 403 });
 
   const isGeo = GEO_HOSTS.has(t.hostname);
@@ -81,6 +91,7 @@ export async function onRequest(context) {
     const lockKey = new Request('https://internal.cache/geo-lock');
     const deadline = Date.now() + 4000;
     let acquired = false;
+
     while (Date.now() < deadline) {
       if (!(await cache.match(lockKey))) {
         await cache.put(lockKey, new Response('1', {
@@ -100,7 +111,7 @@ export async function onRequest(context) {
     const resp = await fetch(t.toString(), {
       headers: {
         // Nominatim 使用政策：必须提供可识别应用的 UA（含站点与联系方式）
-        'User-Agent': 'MeteoSZSHS (https://smc-club.pages.dev; contact: zhangheyu2019@qq.com)',
+        'User-Agent': 'MeteoSZSHS (https://smc-club.pages.dev contact: zhangheyu2019@qq.com)',
         'Accept-Language': 'zh-CN',
       },
     });
@@ -121,14 +132,17 @@ export async function onRequest(context) {
     return new Response(body, { status: resp.status, headers: h });
   }
 
-  // ================= Open-Meteo 分支：10 分钟时间桶缓存 =================
-  const bucket = Math.floor(Date.now() / TTL_MS);
+  // ================= Open-Meteo 分支：按域名选择时间桶缓存 =================
+  // ★ 预报域名 10 分钟；归档域名 24 小时
+  const ttlMs = ARCHIVE_HOSTS.has(t.hostname) ? ARCHIVE_TTL_MS : TTL_MS;
+  const bucket = Math.floor(Date.now() / ttlMs);
 
   const upstream = new URL(t.toString());
   upstream.searchParams.set('_ts', String(bucket));
 
   const cache = caches.default;
   // cacheKey 必须包含 pathname：否则三个 meta.json（query 均为空）会撞同一个 key
+  // （/v1/forecast 与 /v1/archive 路径不同，缓存条目天然隔离）
   const cacheKey = new Request('https://internal.cache/models' + upstream.pathname + upstream.search);
 
   const cached = await cache.match(cacheKey);
@@ -147,7 +161,7 @@ export async function onRequest(context) {
   if (resp.ok) {
     const ch = new Headers({
       'Content-Type': 'application/json',
-      'Cache-Control': `public, max-age=${TTL_MS / 1000}`,
+      'Cache-Control': `public, max-age=${ttlMs / 1000}`,   // ★ 与时间桶一致
     });
     waitUntil(cache.put(cacheKey, new Response(body, { status: 200, headers: ch })));
   }

@@ -1,0 +1,109 @@
+/* ===== models_brief.css —— 模式预报（简明版）专属样式 =====
+   须在 models.css 之后加载；复用 .card / .control-card / .mode-select / #locBar /
+   .status-banner / .info-row 等既有样式，颜色变量来自 style.css */
+
+.brief-link { color: var(--rain-blue); text-decoration: none; font-weight: 600; }
+.brief-link:hover { text-decoration: underline; }
+
+/* 搜索结果项（补齐 models.css 未定义的部分） */
+#locResults > div { padding: 6px 10px; cursor: pointer; font-size: 13px; color: var(--text-color); white-space: nowrap; }
+#locResults > div:hover { background: var(--rain-blue); color: #fff; }
+#locResults .loc-empty { cursor: default; color: var(--dim-color); white-space: normal; }
+#locResults .loc-empty:hover { background: transparent; color: var(--dim-color); }
+
+/* ---------- 页签条：深蓝底 + 活动页签橙色（呼应截图，取站内气温色） ---------- */
+.brief-card { padding: 0 0 14px; overflow: hidden; margin-top: 10px; }
+.range-tabs { display: flex; align-items: center; background: var(--rain-blue); }
+.range-tab {
+  border: none; background: transparent; color: rgba(255, 255, 255, 0.88);
+  padding: 10px 26px; font-size: 14.5px; font-weight: 700; cursor: pointer;
+  transition: background .15s;
+}
+.range-tab:hover { background: rgba(255, 255, 255, 0.12); }
+.range-tab.active {
+    background: var(--bg-color);
+    color: var(--rain-blue);
+}
+.brief-meta { margin-left: auto; padding-right: 14px; font-size: 12px; color: rgba(255, 255, 255, 0.9); }
+
+/* ---------- 一周网格 ---------- */
+.brief-scroll {
+  width: 100%;
+  overflow-x: auto; overflow-y: hidden;     /* 纵向永远完整展示 */
+  scrollbar-width: none;                      /* Firefox：隐藏滚动条 */
+}
+.brief-scroll::-webkit-scrollbar { display: none; }   /* Chrome/Safari：隐藏滚动条 */
+
+.day-grid {
+  display: grid; grid-template-columns: repeat(7, 1fr); position: relative;
+  padding-bottom: 14px;                       /* 给指针留位置，避免探出容器 */
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.day-col {
+  display: flex; flex-direction: column; align-items: center;
+  padding: 14px 6px 12px; position: relative; cursor: pointer;
+  border-left: 1px solid rgba(0, 0, 0, 0.06);
+  transition: background .15s;
+}
+.day-col:first-child { border-left: none; }
+.day-col:hover { background: rgba(0, 0, 0, 0.025); }
+.day-col.sel { background: rgba(0, 122, 255, 0.08); }
+.day-col.sel::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--rain-blue); }
+.day-head { text-align: center; line-height: 1.3; }
+.day-date { font-size: 16px; font-weight: 700; color: var(--title-color); }
+.day-col.sel .day-date { color: var(--rain-blue); }
+.day-wd { font-size: 13px; color: var(--dim-color); margin-top: 2px; }
+
+/* 白天/夜间图标：同一套 WMO 图标（无夜间版），夜间图标缩小并略降透明度以示区分 */
+.day-icons { position: relative; width: 64px; height: 58px; margin: 8px 0 4px; }
+.ic-day, .ic-night { position: absolute; }
+.ic-day { right: 0; top: 0; width: 44px; height: 44px; }
+.ic-night { left: 0; bottom: 0; width: 36px; height: 36px; opacity: 0.78; }
+.day-text { font-size: 14px; color: var(--text-color); white-space: nowrap; }
+.day-rain { font-size: 12px; color: var(--dim-color); margin-top: 2px; }
+.day-rain.has { color: #1565a8; }
+.day-chart { height: 190px; width: 100%; }
+
+/* 风：箭头（指向风吹去的方向）+ 风级 */
+.day-wind .arrows { display: flex; justify-content: center; gap: 10px; height: 22px; align-items: center; }
+.wind-arrow { width: 20px; height: 20px; fill: rgba(0, 0, 0, 0.32); }
+.wind-arrow.mid { fill: #2f6fc4; }
+.wind-arrow.strong { fill: #d35618; }
+.wind-arrow.none { display: inline-block; width: 20px; height: 20px; }
+.day-wind .lvl, .hour-lvl { font-size: 12.5px; color: var(--dim-color); margin-top: 2px; }
+
+/* 曲线层与"所选日"指针 */
+.day-svg-box, .hour-svg-box { position: absolute; inset: 0; pointer-events: none; }
+/* 指针：改为挂在 padding 区内（距底 4px），不再超出网格 */
+.day-pointer {
+  position: absolute; bottom: 4px; left: 0; width: 0; height: 0;
+  border-left: 10px solid transparent; border-right: 10px solid transparent;
+  border-top: 10px solid var(--rain-blue); border-bottom: 0;
+  transform: translateX(-50%); transition: left .2s; z-index: 2;
+}
+
+
+/* ---------- 逐小时 ---------- */
+.hourly-block { padding: 18px 16px 0; }
+.hourly-title { font-size: 18px; color: var(--title-color); margin: 0; }
+.hourly-title span { font-size: 13px; font-weight: 400; color: var(--dim-color); margin-left: 10px; }
+.hourly-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin-top: 10px; position: relative; }
+.hourly-scroll::-webkit-scrollbar { height: 6px; }
+.hourly-grid { display: grid; grid-template-columns: repeat(24, 70px); position: relative; width: 1680px; }
+.hour-col { display: flex; flex-direction: column; align-items: center; padding: 6px 0 10px; transition: opacity .2s; }
+.hour-col.past { opacity: 0.5; }
+.hour-head { font-size: 13.5px; color: var(--text-color); padding: 2px 10px; border-radius: 12px; line-height: 1.5; }
+.hour-col.now .hour-head { background: var(--rain-blue); color: #fff; font-weight: 700; }
+.hour-icon { width: 34px; height: 34px; margin: 6px 0 2px; }
+.hour-chart { height: 110px; width: 100%; }
+.hour-wind { font-size: 12.5px; color: var(--text-color); }
+
+/* ---------- 移动端（≤1000px，与主站断点一致）：固定宽 + 横向滚动 ---------- */
+@media (max-width: 1000px) {
+  .brief-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .day-grid { width: 700px; }
+  .range-tab { padding: 9px 18px; }
+  .brief-meta { font-size: 11px; }
+  .hourly-block { padding: 14px 10px 0; }
+}
