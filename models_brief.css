@@ -107,3 +107,18 @@
   .brief-meta { font-size: 11px; }
   .hourly-block { padding: 14px 10px 0; }
 }
+
+/* ---------- 搜索结果下拉：需盖在下方 brief-card 之上 ----------
+   .card 的 backdrop-filter 创建独立层叠上下文，子元素 z-index 出不了卡片，
+   因此提升整个控制卡层级，并允许下拉溢出卡片边界 */
+.control-card {
+  position: relative;
+  z-index: 10;
+  overflow: visible;
+}
+#locBar { position: relative; }
+#locResults { z-index: 20; }
+
+/* 下方卡片保持低层级，避免同层级时按 DOM 顺序覆盖 */
+.brief-card,
+.info-row .card { position: relative; z-index: 1; }
