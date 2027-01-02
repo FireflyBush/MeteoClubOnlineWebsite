@@ -47,7 +47,7 @@ $(function () {
     'temperature_2m', 'relative_humidity_2m', 'dew_point_2m',
     'precipitation', 'rain', 'showers', 'snowfall',
     'pressure_msl', 'wind_speed_10m', 'wind_gusts_10m',
-    'cloud_cover', 'weather_code','wind_direction_10m',
+    'cloud_cover', 'weather_code',
   ].join(',');
 
   const MODELS = {
@@ -66,10 +66,6 @@ $(function () {
     95: '雷阵雨', 96: '雷阵雨伴冰雹', 99: '强雷雨伴冰雹',
   };
   const wmoIcon = code => `${window.CDN_BASE || ''}/data/wmoicons/${code}.svg`;
-  
-    // ★ 风向：十六方位名（角度为风来向，顺时针自北起）
-  const COMPASS16 = ['北', '北东北', '东北', '东东北', '东', '东东南', '东南', '南东南',
-                    '南', '南西南', '西南', '西西南', '西', '西西北', '西北', '北西北'];
 
   // 要素注册表
   const UNIFIED_DEFS = {
@@ -684,10 +680,8 @@ function visibleIndexRange() {
       animation: false,
       title: {
         text: `${keyLabel} 模式预报 · ${state.loc.name}`,
-        left: 8, top: mobile ? 26 : 2,
+        left: 'center', top: mobile ? 26 : 2,
         textStyle: { fontSize: 14, fontWeight: 500 },
-        width: Math.max(160, chart.getWidth() - legendEstimate() - 40),   // 过长截断，不压图例
-        overflow: 'truncate', ellipsis: '…',
       },
       tooltip: {
         trigger: 'axis', confine: true, enterable: false,
@@ -700,8 +694,7 @@ function visibleIndexRange() {
       legend: {
         selectedMode: false,
         type: mobile ? 'scroll' : 'plain',
-        top: mobile ? 0 : 4,
-        left: mobile ? 0 : 'auto', right: mobile ? 0 : 8,
+        top: 0, left: mobile ? 'center' : 'auto',
         itemWidth: mobile ? 16 : 25, itemGap: mobile ? 10 : 16,
         textStyle: { fontSize: mobile ? 11 : 12 },
       },
@@ -735,16 +728,13 @@ function layoutBars(inst = chart) {
     let html = `<b>${state.fullTime[i]}</b>（北京时间 · ${MODELS[state.activeModel].label}）`;
     if (w) html += `<br/><img class="wmo-icon" src="${wmoIcon(code)}" width="18" height="18" alt="${w}" onerror="this.style.display='none'"> ${w}`;
     html += '<br/>';
-	const wdir = field('wind_direction_10m')?.[i];   // ★ 本时次风向（风来向，°）
     params.forEach(p => {
       if (p.value == null || p.seriesName === '降雪') return;
       const axis = seriesAxis[p.seriesName];
       let extra = '';
       if (axis === 'wind') {
         const b = beaufortFromKmh(p.value);
-        extra = `（${b.level}级 ${b.name}）`;
-        // ★ 仅在"风速"一行末尾附风来向
-        if (p.seriesName === '风速' && wdir != null) extra += ` · 风向 ${compassName(wdir)}（${Math.round(wdir)}°）`;
+        extra = `<b style="color:${b.color}">（${b.level}级 ${b.name}）</b>`;
       }
       if (axis === 'rain') {
         const actual = precipActual[i];

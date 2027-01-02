@@ -103,11 +103,10 @@
   <section class="card chart-card">
     <!-- 滚动容器：桌面端无效果，移动端（≤1000px）固定宽 + 横向滚动 -->
     <div class="chart-scroll">
-<!-- 风向条：位于主图上方，与气温打点同时次；箭头指向风的去向，颜色按蒲福风级 -->
-<div class="sub-strip" id="stripWx">
-  <span class="strip-label">🌬 风向</span>
-  <div class="strip-cells" id="wxCells"></div>
-</div>
+      <div class="sub-strip" id="stripWx" style="display:none">
+        <span class="strip-label">🌡 天气现象</span>
+        <div class="strip-cells" id="wxCells"></div>
+      </div>
       <div id="mainChart" class="main-chart"></div>
       <div class="sub-strip" id="stripRainDay" style="display:none">
         <span class="strip-label">🌧 雨量</span>

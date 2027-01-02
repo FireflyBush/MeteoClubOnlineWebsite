@@ -249,17 +249,3 @@ transition: all .3s cubic-bezier(.25, .8, .25, 1);
 @media (max-width: 1000px) {
   #stripWx { width: 900px; }
 }
-
-.brief-link { color: var(--rain-blue); text-decoration: none; font-weight: 600; }
-.brief-link:hover { text-decoration: underline; }
-
-/* ---------- 风向条（风羽） ---------- */
-#stripWx { height: 26px; margin-bottom: 4px; }
-#stripWx .wx-icon { width: 18px; height: 20px; line-height: 0; }
-#stripWx .wx-icon svg { display: block; margin: 0 auto; }
-@media (max-width: 1000px) { #stripWx { width: 900px; } }
-
-/* ---------- 版面：主图加高 ---------- */
-.main-chart { height: 560px; }
-@media (max-width: 1000px) { .main-chart { height: 420px; } }
-
