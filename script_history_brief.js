@@ -76,6 +76,7 @@ $(function () {
 
   // ---------- 日期工具 ----------
   const isoDate = d => d.toISOString().slice(0, 10);
+  const shortDate = iso => iso.slice(2).replace(/-/g, '/');
   const latestEnd = () => isoDate(new Date(Date.now() - DATASET.delayDays * DAY_MS));
   function addDays(iso, n) {
     const d = new Date(iso + 'T00:00:00Z');
@@ -233,7 +234,7 @@ $(function () {
       });
       state.timeMs = json.hourly.time.map(t => Date.parse(t + (t.length === 16 ? ':00' : '') + 'Z'));
       if (requested === state.startDate) setStatus('');
-      $('#briefMeta').text(`${state.startDate} ~ ${state.endDate} · ERA5 数据止于 ${latestEnd()}`);
+            $('#briefMeta').text(`${shortDate(state.startDate)} ~ ${shortDate(state.endDate)}`);
     } catch (e) {
       setStatus('❌ 数据获取失败：' + e.message, true);
       state.data = null;

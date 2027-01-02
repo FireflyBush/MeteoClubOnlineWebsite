@@ -20,7 +20,10 @@
   transition: background .15s;
 }
 .range-tab:hover { background: rgba(255, 255, 255, 0.12); }
-.range-tab.active { background: #d35618; color: #fff; }
+.range-tab.active {
+    background: var(--bg-color);
+    color: var(--rain-blue);
+}
 .brief-meta { margin-left: auto; padding-right: 14px; font-size: 12px; color: rgba(255, 255, 255, 0.9); }
 
 /* ---------- 一周网格 ---------- */
