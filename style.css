@@ -51,7 +51,8 @@ h1, h2, h3, h4, h5, h6, .nav-title, .section-title, .card-title {
 
 body {
     background-color: #eef2f6;
-	background-image: url(https://cdn.jsdelivr.net/gh/FireflyBush/MeteoClubOnlineWebsite@2026.1115a/data/pictures/bg.webp);
+	/* <!-- bg原地址：src="https://cdn.jsdelivr.net/gh/FireflyBush/MeteoClubOnlineWebsite@2026.1115a/data/pictures/bg.webp" --> */
+	background-image: url(https://pic2.imgdb.cn/i/035PEi1uJu1lpUIGax3R78.webp);
 	background-attachment: fixed;
 	background-repeat: no-repeat;
 	background-size:  140% auto;

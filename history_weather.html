@@ -20,7 +20,7 @@
 <h1 style="display: none;">“气象深高”网站是深圳市高级中学气象社制作的在线天气信息融合平台，本页以简明的一周天气与逐小时形式回看任意地点的历史天气（ERA5 再分析数据）。</h1>
 <nav class="top-nav">
   <div class="nav-left">
-    <img src="https://cdn.jsdelivr.net/gh/FireflyBush/MeteoClubOnlineWebsite@2026.1220/data/icons/logo.png" alt="Logo" class="nav-logo">
+    <img src="https://pic2.imgdb.cn/i/035PEvvGtdIvFmeLwNeVvh.png" alt="Logo" class="nav-logo">
     <span class="nav-title">气象深高</span>
   </div>
   <div class="nav-right">
@@ -37,7 +37,7 @@
   <section class="card control-card">
     <div class="control-row">
       <div class="ctrl-group date-nav">
-        <span class="ctrl-label">起始日</span>
+        <span class="ctrl-label">起点</span>
         <input type="date" id="startDate" title="显示自该日起 14 天（北京时 08 时起算）">
         <button id="prevBtn" class="read-more-btn" style="height: 28px;" title="向前翻 7 天">◀ 7</button>
         <button id="nextBtn" class="read-more-btn" style="height: 28px;" title="向后翻 7 天">7 ▶</button>
@@ -55,8 +55,8 @@
   <div id="statusBanner" class="status-banner" hidden></div>
   <section class="card brief-card">
     <div class="range-tabs" id="rangeTabs">
-      <button class="range-tab active" data-start="0">第 1–7 天</button>
-      <button class="range-tab" data-start="7">第 8–14 天</button>
+      <button class="range-tab active" data-start="0">7 天</button>
+      <button class="range-tab" data-start="7">8–14 天</button>
       <span class="brief-meta" id="briefMeta"></span>
     </div>
     <div class="brief-scroll">

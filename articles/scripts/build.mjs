@@ -19,10 +19,12 @@ const SITE = path.resolve(ARTICLES, '..');                    // 站点根目录
 // 站点固定页面（与原 sitemap.xml 一致）：新增页面时在这里加一行即可
 const STATIC_PAGES = [
   { file: 'index.html',  url: '/',        priority: '1.0', changefreq: 'daily'   },
-  { file: 'models.html', url: '/models',  priority: '0.8', changefreq: 'monthly' },
+  { file: 'models.html', url: '/models',  priority: '0.6', changefreq: 'monthly' },
+  { file: 'models_brief.html', url: '/models_brief',  priority: '0.8', changefreq: 'monthly' },
+  { file: 'history_weather.html', url: '/history_weather',  priority: '0.8', changefreq: 'monthly' },
   { file: 'links.html',  url: '/links',   priority: '0.6', changefreq: 'monthly' },
   { file: 'club.html',   url: '/club',    priority: '0.6', changefreq: 'monthly' },
-  { file: '10d.html',    url: '/10d',     priority: '0.8', changefreq: 'monthly' },
+  { file: '10d.html',    url: '/10d',     priority: '0.6', changefreq: 'monthly' },
 ];
 const ARTICLES_INDEX = { url: '/articles/', priority: '0.8', changefreq: 'monthly' };
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>模型预报（简明版） - 深圳市高级中学气象社</title>
+<title>模式预报定点查询（简明版） - 深圳市高级中学气象社</title>
 <meta name="description" content="以一周天气形式简明呈现 GFS、ECMWF IFS、AIFS 模式对任意地点的逐日预报（白天/夜间天气、最高最低气温、雨量、风向风级）与逐小时预报，数据来自 Open-Meteo。">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="models.css">
@@ -19,7 +19,7 @@
 <h1 style="display: none;">“气象深高”网站是深圳市高级中学气象社制作的在线天气信息融合平台，本页以简明的一周天气与逐小时形式展示 GFS、ECMWF IFS、AIFS 三大模式的定点预报结果。</h1>
 <nav class="top-nav">
   <div class="nav-left">
-    <img src="https://cdn.jsdelivr.net/gh/FireflyBush/MeteoClubOnlineWebsite@2026.1220/data/icons/logo.png" alt="Logo" class="nav-logo">
+    <img src="https://pic2.imgdb.cn/i/035PEvvGtdIvFmeLwNeVvh.png" alt="Logo" class="nav-logo">
     <span class="nav-title">气象深高</span>
   </div>
   <div class="nav-right">
@@ -30,8 +30,9 @@
 </nav>
 <main class="models-container brief-container">
   <section class="page-header">
-    <h2 class="section-title">模式预报（简明版）</h2>
-    <p class="sub">以一周天气形式查看 GFS、ECMWF IFS、AIFS（AI 模式）的逐日与逐小时结果 · <a class="brief-link" href="models.html">切换到完整图表版 →</a></p>
+    <h2 class="section-title">模式预报查询（简明版）</h2>
+	<p class="sub">结果仅供参考，请以官方发布为准</p>
+    <p class="sub">以一周天气形式查看 GFS、ECMWF IFS和AIFS（AI 模式）的逐日与逐小时计算结果，简明易懂 · 需要更详细信息？<a class="brief-link" href="models.html">切换到完整图表版 →</a></p>
   </section>
   <section class="card control-card">
     <div class="control-row">
@@ -54,7 +55,6 @@
         <div id="locResults"></div>
       </div>
     </div>
-    <div class="cache-note">点击任一日期列可切换下方逐小时预报 · 鼠标悬停查看详情</div>
   </section>
   <div id="statusBanner" class="status-banner" hidden></div>
   <section class="card brief-card">
@@ -83,7 +83,7 @@
         <tr><td>🇪🇺ECMWF IFS</td><td>~9 km</td><td id="initIfs">—</td>
         <tr><td>🤖ECMWF AIFS</td><td>~25 km</td><td id="initAifs">—</td>
       </table>
-      <p class="init-note">* 起报时间已转换为北京时间。逐日统计窗口为北京时间 08 时 → 次日 08 时，与完整图表版口径一致。</p>
+      <p class="init-note">* 起报时间已转换为北京时间。“每天”的时间范围为08 时 → 次日 08 时。</p>
     </div>
     <div class="card disclaimer-card">
       <h3>使用说明</h3>
