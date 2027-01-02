@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>历史天气（ERA5 再分析） - 深圳市高级中学气象社</title>
+<meta name="description" content="以一周天气形式回看 1940 年以来任意地点的历史天气：白天/夜间天气现象、最高最低气温、降水量、风向风级与逐小时数据，数据为 ERA5 再分析（经 Open-Meteo 分发）。">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="models.css">
+<link rel="stylesheet" href="models_brief.css">
+<link rel="stylesheet" href="history_brief.css">
+    <script>
+      window.CDN_BASE = "https://cdn.jsdelivr.net/gh/FireflyBush/MeteoClubOnlineWebsite@2026.1220";
+    </script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
+<script defer src="beaufort.js"></script>
+<script defer src="script_history_brief.js"></script>
+</head>
+<body>
+<h1 style="display: none;">“气象深高”网站是深圳市高级中学气象社制作的在线天气信息融合平台，本页以简明的一周天气与逐小时形式回看任意地点的历史天气（ERA5 再分析数据）。</h1>
+<nav class="top-nav">
+  <div class="nav-left">
+    <img src="https://cdn.jsdelivr.net/gh/FireflyBush/MeteoClubOnlineWebsite@2026.1220/data/icons/logo.png" alt="Logo" class="nav-logo">
+    <span class="nav-title">气象深高</span>
+  </div>
+  <div class="nav-right">
+    <a href="/index.html" class="nav-link" title="返回主页">
+      <img src="https://cdn.jsdelivr.net/gh/FireflyBush/MeteoClubOnlineWebsite@2026.1220/data/icons/home.svg" alt="主页" class="nav-icon">
+    </a>
+  </div>
+</nav>
+<main class="models-container brief-container">
+  <section class="page-header">
+    <h2 class="section-title">历史天气</h2>
+    <p class="sub">用熟悉的"一周天气"版式回看任意地点的历史天气 · <a class="brief-link" href="models_brief.html">模式预报（简明版）→</a></p>
+  </section>
+  <section class="card control-card">
+    <div class="control-row">
+      <div class="ctrl-group date-nav">
+        <span class="ctrl-label">起始日期</span>
+        <input type="date" id="startDate" title="显示自该日起 14 天（北京时 08 时起算）">
+        <button id="prevBtn" class="read-more-btn" style="height: 28px;" title="向前翻 7 天">◀ 前7天</button>
+        <button id="nextBtn" class="read-more-btn" style="height: 28px;" title="向后翻 7 天">后7天 ▶</button>
+        <button id="latestBtn" class="read-more-btn" style="height: 28px;" title="跳到最近可查的 14 天">最新</button>
+      </div>
+      <button id="refreshBtn" class="refresh-btn" title="手动刷新">🔄</button>
+    </div>
+    <div class="control-row">
+      <div id="locBar">
+        <input id="locInput" placeholder="地名，如：岳阳/浦东/栖霞街道" autocomplete="off" />
+        <button id="locSearchBtn" class="read-more-btn" style="height: 28px;">搜索</button>
+        <button id="locResetBtn" class="read-more-btn" title="恢复默认位置" style="height: 28px;">默认</button>
+        <span id="locCur">📍 加载中…</span>
+        <div id="locResults"></div>
+      </div>
+    </div>
+    <div class="cache-note">数据集：ERA5 再分析（Copernicus C3S，0.25°，1940 年起，更新延迟约 5 天）· 点击日期列可切换下方逐小时天气 · 天气现象由云量与降水反推，不含雾、雷暴</div>
+  </section>
+  <div id="statusBanner" class="status-banner" hidden></div>
+  <section class="card brief-card">
+    <div class="range-tabs" id="rangeTabs">
+      <button class="range-tab active" data-start="0">第 1–7 天</button>
+      <button class="range-tab" data-start="7">第 8–14 天</button>
+      <span class="brief-meta" id="briefMeta"></span>
+    </div>
+    <div class="brief-scroll">
+      <div class="day-grid" id="dayGrid"></div>
+    </div>
+    <div class="hourly-block">
+      <h3 class="hourly-title">逐小时天气<span id="hourlyDate"></span></h3>
+      <div class="hourly-scroll" id="hourlyScroll">
+        <div class="hourly-grid" id="hourlyGrid"></div>
+      </div>
+    </div>
+  </section>
+  <section class="info-row">
+    <div class="card info-card">
+      <h3>数据集说明</h3>
+      <table class="model-info-table">
+        <tr><th>数据集</th><th>ERA5 再分析（ECMWF · Copernicus C3S）</th></tr>
+        <tr><td>空间分辨率</td><td>0.25°（约 25 km）</td>
+        <tr><td>时间分辨率</td><td>逐小时（北京时 08 时 → 次日 08 时为一个"天气日"）</td>
+        <tr><td>覆盖范围</td><td>1940 年至今，全球任意坐标</td>
+        <tr><td>更新延迟</td><td>约 5 天</td>
+        <tr><td>分发</td><td><a href="https://open-meteo.com/en/docs/historical-weather-api" target="_blank" rel="noopener">Open-Meteo Historical Weather API</a></td>
+      </table>
+      <p class="init-note">* 再分析是同化观测后的模式重建，不是观测记录；25 km 网格会平滑局地强降水，气温受网格海拔影响。</p>
+    </div>
+    <div class="card disclaimer-card">
+      <h3>使用说明</h3>
+      <p>本页展示的是 <strong>历史再分析数据</strong>，由 ECMWF 通过同化地面、卫星、雷达等观测重建，经 <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> 分发。它能可靠重现天气过程的演变，但对局地强对流、雾、雷暴的刻画有限（ERA5 派生的天气现象不含雾与雷暴代码）。历史天气的正式记录请以当地气象部门发布的为准。</p>
+    </div>
+  </section>
+</main>
+</body>
+</html>
